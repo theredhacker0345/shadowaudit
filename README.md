@@ -69,7 +69,7 @@ Developers spin up quick test endpoints and forget to remove them. These **shado
 
 ## What shadowaudit does
 
-- **Scans** your codebase for all actual route definitions (Express.js supported now; FastAPI & Django coming soon)
+- **Scans** your codebase for all actual route definitions (Express.js, FastAPI, and Django supported)
 - **Compares** them against your OpenAPI 3.x / Swagger 2.0 spec
 - **Flags** any route missing from the documentation
 - **Detects** whether auth middleware is applied to each route
@@ -87,9 +87,9 @@ Developers spin up quick test endpoints and forget to remove them. These **shado
 
 ## Supported Frameworks
 
-- **Express.js** ✅ (full support — AST-based route extraction via Babel)
-- FastAPI 🚧 (coming soon)
-- Django 🚧 (coming soon)
+- **Express.js** ✅ (AST-based route extraction via Babel, mount prefix reconciliation, auth detection)
+- **FastAPI** ✅ (decorator-based route extraction, `Depends()` auth detection, framework auto-detection)
+- **Django** ✅ (`path()`/`re_path()`/`url()` extraction, DRF router support, Django auth patterns)
 
 ---
 
