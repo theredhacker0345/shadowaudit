@@ -139,6 +139,8 @@ Options:
 1. **CLI flags** (highest priority)
 2. **`.shadowaudit.yml`** or `.shadowauditrc.yml` in your project root
 
+> **📖 [Full configuration documentation →](docs/configuration.md)** — all fields, examples, and troubleshooting.
+
 Example `.shadowaudit.yml`:
 
 ```yaml
