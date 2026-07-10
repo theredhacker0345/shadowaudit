@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 
 import { Command } from 'commander';
+import * as fs from 'fs';
+import * as path from 'path';
 import { logger } from './utils/logger';
 import { loadConfig } from './config';
 import { scanExpress } from './scanners/express';
+import { scanFastAPI } from './scanners/fastapi';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
 import { runFormatter } from './formatters/index';
@@ -21,6 +24,55 @@ program
   .option('--fail-on <level>', 'Fail CI pipeline on: critical, high, info')
   .option('--framework <name>', 'Force framework: express, fastapi, django');
 
+/**
+ * Auto-detects the web framework of a project by inspecting dependency
+ * manifest files. Returns null if no framework can be confidently detected.
+ *
+ * Detection order (first match wins):
+ *   1. package.json exists              → 'express'
+ *   2. requirements.txt contains fastapi → 'fastapi'
+ *   3. requirements.txt contains django  → 'django'
+ *   4. pyproject.toml contains fastapi    → 'fastapi'
+ *   5. pyproject.toml contains django     → 'django'
+ *   6. none of the above                  → null
+ *
+ * The Express check is intentionally broad — if a package.json exists, we
+ * assume Express because shadowaudit doesn't yet support Koa/Nest/etc.
+ * Users with other Node frameworks can override with --framework.
+ */
+async function detectFramework(
+  dir: string,
+): Promise<'express' | 'fastapi' | 'django' | null> {
+  const pkgJsonPath = path.join(dir, 'package.json');
+  if (fs.existsSync(pkgJsonPath)) {
+    return 'express';
+  }
+
+  const reqPath = path.join(dir, 'requirements.txt');
+  if (fs.existsSync(reqPath)) {
+    try {
+      const req = fs.readFileSync(reqPath, 'utf-8').toLowerCase();
+      if (req.includes('fastapi')) return 'fastapi';
+      if (req.includes('django')) return 'django';
+    } catch {
+      // ignore read errors — fall through to pyproject.toml
+    }
+  }
+
+  const pyprojectPath = path.join(dir, 'pyproject.toml');
+  if (fs.existsSync(pyprojectPath)) {
+    try {
+      const toml = fs.readFileSync(pyprojectPath, 'utf-8').toLowerCase();
+      if (toml.includes('fastapi')) return 'fastapi';
+      if (toml.includes('django')) return 'django';
+    } catch {
+      // ignore read errors
+    }
+  }
+
+  return null;
+}
+
 async function main(): Promise<void> {
   program.parse(process.argv);
   const options = program.opts();
@@ -32,7 +84,23 @@ async function main(): Promise<void> {
   if (options.format !== undefined) cliFlags.format = options.format;
   if (options.failOn !== undefined) cliFlags.failOn = options.failOn;
   // framework is not part of Config — kept separately for the banner.
-  const framework: string = options.framework ?? 'auto-detect';
+  // Resolve the actual framework: explicit flag > auto-detection.
+  // Auto-detection runs against the --dir flag (or cwd) BEFORE loadConfig
+  // so we can decide which scanner to run before config-dependent logging.
+  let framework: string;
+  if (options.framework !== undefined) {
+    framework = options.framework;
+  } else {
+    const detectDir = options.dir || process.cwd();
+    const detected = await detectFramework(detectDir);
+    if (detected === null) {
+      // Defer the warning until after loadConfig so it appears in the right
+      // place in the log stream. For now, mark as unknown and warn later.
+      framework = 'unknown';
+    } else {
+      framework = detected;
+    }
+  }
 
   // For machine-readable formats (json, sarif), redirect all human-readable
   // console.log output to stderr so stdout contains ONLY the JSON/SARIF
@@ -50,6 +118,25 @@ async function main(): Promise<void> {
 
   const config: Config = await loadConfig(cliFlags);
 
+  // Handle unknown framework (auto-detection failed) now that config is loaded.
+  if (framework === 'unknown') {
+    console.log('╔════════════════════════════════╗');
+    console.log('║     shadowaudit v0.1.0         ║');
+    console.log('║     API Shadow Route Scanner   ║');
+    console.log('╚════════════════════════════════╝');
+    logger.warn(
+      'Could not auto-detect framework. Use --framework express|fastapi|django',
+    );
+    process.exit(0);
+  }
+
+  // Display the framework name nicely: if auto-detected, show the detected
+  // name; if user-specified, show what they passed.
+  const frameworkDisplay =
+    options.framework === undefined
+      ? `${framework} (auto-detected)`
+      : framework;
+
   console.log('╔════════════════════════════════╗');
   console.log('║     shadowaudit v0.1.0         ║');
   console.log('║     API Shadow Route Scanner   ║');
@@ -59,22 +146,47 @@ async function main(): Promise<void> {
   logger.info(`Spec file : ${config.spec ?? 'not provided'}`);
   logger.info(`Format    : ${config.format}`);
   logger.info(`Fail on   : ${config.failOn}`);
-  logger.info(`Framework : ${framework}`);
+  logger.info(`Framework : ${frameworkDisplay}`);
 
   let scannedRoutes: Route[] = [];
 
-  if (framework === 'express' || framework === 'auto-detect') {
+  if (framework === 'express') {
     logger.info('Running Express.js route scanner...');
     scannedRoutes = await scanExpress(
       config.dir!,
       config.ignore!,
       config.authPatterns!,
     );
-    logger.success(`Found ${scannedRoutes.length} routes in ${config.dir}`);
+    logger.success(
+      `Found ${scannedRoutes.length} routes in ${config.dir}`,
+    );
     scannedRoutes.forEach((r) => {
       const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
-      logger.info(`  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`);
+      logger.info(
+        `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
+      );
     });
+  } else if (framework === 'fastapi') {
+    logger.info('Running FastAPI route scanner...');
+    scannedRoutes = await scanFastAPI(
+      config.dir!,
+      config.ignore!,
+      config.authPatterns!,
+    );
+    logger.success(
+      `Found ${scannedRoutes.length} FastAPI routes in ${config.dir}`,
+    );
+    scannedRoutes.forEach((r) => {
+      const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
+      logger.info(
+        `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
+      );
+    });
+  } else if (framework === 'django') {
+    logger.warn(
+      'Django scanner not yet implemented — see issue #3. Use --framework express|fastapi for now.',
+    );
+    process.exit(0);
   }
 
   if (!config.spec) {

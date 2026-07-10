@@ -23,8 +23,10 @@
  */
 
 import * as fs from 'fs';
+import * as path from 'path';
 import { logger } from './utils/logger';
 import { scanExpress } from './scanners/express';
+import { scanFastAPI } from './scanners/fastapi';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
 import { runFormatter } from './formatters/index';
@@ -45,6 +47,51 @@ const DEFAULT_AUTH_PATTERNS: string[] = [
 ];
 
 const DEFAULT_IGNORE: string[] = ['node_modules', 'dist', '.git', 'coverage'];
+
+/**
+ * Auto-detects the web framework of a project by inspecting dependency
+ * manifest files. Duplicated from src/index.ts (rather than imported) to
+ * keep the GitHub Action bundle self-contained.
+ *
+ *   1. package.json exists              → 'express'
+ *   2. requirements.txt contains fastapi → 'fastapi'
+ *   3. requirements.txt contains django  → 'django'
+ *   4. pyproject.toml contains fastapi    → 'fastapi'
+ *   5. pyproject.toml contains django     → 'django'
+ *   6. none of the above                  → null
+ */
+async function detectFramework(
+  dir: string,
+): Promise<'express' | 'fastapi' | 'django' | null> {
+  const pkgJsonPath = path.join(dir, 'package.json');
+  if (fs.existsSync(pkgJsonPath)) {
+    return 'express';
+  }
+
+  const reqPath = path.join(dir, 'requirements.txt');
+  if (fs.existsSync(reqPath)) {
+    try {
+      const req = fs.readFileSync(reqPath, 'utf-8').toLowerCase();
+      if (req.includes('fastapi')) return 'fastapi';
+      if (req.includes('django')) return 'django';
+    } catch {
+      // ignore read errors — fall through to pyproject.toml
+    }
+  }
+
+  const pyprojectPath = path.join(dir, 'pyproject.toml');
+  if (fs.existsSync(pyprojectPath)) {
+    try {
+      const toml = fs.readFileSync(pyprojectPath, 'utf-8').toLowerCase();
+      if (toml.includes('fastapi')) return 'fastapi';
+      if (toml.includes('django')) return 'django';
+    } catch {
+      // ignore read errors
+    }
+  }
+
+  return null;
+}
 
 /**
  * Writes a `name=value` line to the `$GITHUB_OUTPUT` file so the value
@@ -87,7 +134,7 @@ async function runAction(): Promise<void> {
   const format = (process.env.INPUT_FORMAT || 'table') as Config['format'];
   const failOn = (process.env['INPUT_FAIL-ON'] ||
     'critical') as Config['failOn'];
-  const framework = process.env.INPUT_FRAMEWORK || 'auto';
+  const frameworkInput = process.env.INPUT_FRAMEWORK || 'auto';
   const postComment = process.env.INPUT_POST_COMMENT !== 'false';
   const token =
     process.env['INPUT_GITHUB-TOKEN'] || process.env.GITHUB_TOKEN || '';
@@ -101,6 +148,24 @@ async function runAction(): Promise<void> {
     ignore: DEFAULT_IGNORE,
   };
 
+  // Resolve the actual framework: explicit input > auto-detection.
+  let framework: string;
+  if (frameworkInput !== 'auto') {
+    framework = frameworkInput;
+  } else {
+    const detected = await detectFramework(dir);
+    if (detected === null) {
+      logger.warn(
+        'Could not auto-detect framework. Set the `framework` input to express|fastapi|django',
+      );
+      process.exit(0);
+    }
+    framework = detected;
+    const display =
+      detected.charAt(0).toUpperCase() + detected.slice(1);
+    logger.info(`Auto-detected framework: ${display}`);
+  }
+
   logger.info('shadowaudit v0.1.0 — GitHub Action mode');
   logger.info(`Directory : ${config.dir}`);
   logger.info(`Spec file : ${config.spec ?? 'not provided'}`);
@@ -112,14 +177,31 @@ async function runAction(): Promise<void> {
 
   // STEP 1 — Scan routes
   let scannedRoutes: Route[] = [];
-  if (framework === 'express' || framework === 'auto') {
+  if (framework === 'express') {
     logger.info('Running Express.js route scanner...');
     scannedRoutes = await scanExpress(
       config.dir!,
       config.ignore!,
       config.authPatterns!,
     );
-    logger.success(`Found ${scannedRoutes.length} routes in ${config.dir}`);
+    logger.success(
+      `Found ${scannedRoutes.length} routes in ${config.dir}`,
+    );
+  } else if (framework === 'fastapi') {
+    logger.info('Running FastAPI route scanner...');
+    scannedRoutes = await scanFastAPI(
+      config.dir!,
+      config.ignore!,
+      config.authPatterns!,
+    );
+    logger.success(
+      `Found ${scannedRoutes.length} FastAPI routes in ${config.dir}`,
+    );
+  } else if (framework === 'django') {
+    logger.warn(
+      'Django scanner not yet implemented — see issue #3. Use framework: express|fastapi for now.',
+    );
+    process.exit(0);
   }
 
   // STEP 2 — Compare against spec (if provided)

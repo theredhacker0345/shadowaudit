@@ -1,0 +1,222 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import * as path from 'path';
+import { scanFastAPI, parseRoutesFromPython } from '../../src/scanners/fastapi';
+
+const DEFAULT_PATTERNS: string[] = [
+  'authenticate',
+  'authMiddleware',
+  'requireAuth',
+  'isAuthenticated',
+  'verifyToken',
+  'jwt.verify',
+  'passport.authenticate',
+  'checkAuth',
+  'ensureAuth',
+  'protect',
+];
+
+describe('FastAPI scanner', () => {
+  const tmpDirs: string[] = [];
+
+  afterEach(() => {
+    while (tmpDirs.length > 0) {
+      const dir = tmpDirs.pop()!;
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // best-effort cleanup
+      }
+    }
+  });
+
+  function makeTmpDir(): string {
+    const dir = mkdtempSync(path.join(tmpdir(), 'shadowaudit-fastapi-'));
+    tmpDirs.push(dir);
+    return dir;
+  }
+
+  it('detects basic app.get decorator', async () => {
+    const code = `
+from fastapi import FastAPI
+app = FastAPI()
+
+@app.get('/users')
+async def get_users():
+    return []
+
+@app.post('/users')
+async def create_user():
+    return {}
+`;
+    const routes = await parseRoutesFromPython(code, 'app.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(2);
+    expect(routes[0].method).toBe('GET');
+    expect(routes[0].path).toBe('/users');
+    expect(routes[1].method).toBe('POST');
+    expect(routes[1].path).toBe('/users');
+  });
+
+  it('detects APIRouter decorators', async () => {
+    const code = `
+from fastapi import APIRouter
+router = APIRouter()
+
+@router.get('/products')
+async def list_products():
+    pass
+
+@router.delete('/products/{id}')
+async def delete_product(id: int):
+    pass
+`;
+    const routes = await parseRoutesFromPython(code, 'router.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(2);
+    expect(routes[0].method).toBe('GET');
+    expect(routes[0].path).toBe('/products');
+    expect(routes[1].method).toBe('DELETE');
+    expect(routes[1].path).toBe('/products/{id}');
+  });
+
+  it('detects path with parameters (braces preserved)', async () => {
+    const code = `
+@app.get('/users/{user_id}/posts/{post_id}')
+async def get_user_post(user_id: int, post_id: int):
+    pass
+`;
+    const routes = await parseRoutesFromPython(code, 'app.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].method).toBe('GET');
+    expect(routes[0].path).toBe('/users/{user_id}/posts/{post_id}');
+  });
+
+  it('detects Depends() auth', async () => {
+    const code = `
+from fastapi import Depends
+
+@router.get('/admin/users')
+async def get_admin_users(
+    current_user: User = Depends(get_current_user)
+):
+    pass
+`;
+    const routes = await parseRoutesFromPython(code, 'router.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].hasAuth).toBe(true);
+  });
+
+  it('detects inline dependencies auth', async () => {
+    const code = `
+@router.get('/secure', 
+    dependencies=[Depends(verify_token)])
+async def secure_endpoint():
+    pass
+`;
+    const routes = await parseRoutesFromPython(code, 'router.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].hasAuth).toBe(true);
+  });
+
+  it('public route has hasAuth false', async () => {
+    const code = `
+@app.get('/health')
+async def health_check():
+    return {'status': 'ok'}
+`;
+    const routes = await parseRoutesFromPython(code, 'app.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].hasAuth).toBe(false);
+  });
+
+  it('deduplicates identical routes', async () => {
+    const code = `
+@app.get('/health')
+async def health_check():
+    pass
+
+@app.get('/health')
+async def health_check_v2():
+    pass
+`;
+    const routes = await parseRoutesFromPython(code, 'app.py', DEFAULT_PATTERNS);
+
+    // parseRoutesFromPython does NOT dedup — only scanFastAPI does.
+    // So this test should use scanFastAPI to verify dedup.
+    const tmpDir = makeTmpDir();
+    writeFileSync(path.join(tmpDir, 'app.py'), code);
+    const scanned = await scanFastAPI(tmpDir, [], DEFAULT_PATTERNS);
+
+    expect(scanned).toHaveLength(1);
+  });
+
+  it('handles multiple HTTP methods', async () => {
+    const code = `
+@app.get('/items')
+@app.post('/items')
+@app.get('/items/{id}')
+@app.put('/items/{id}')
+@app.delete('/items/{id}')
+async def items_handler():
+    pass
+`;
+    const routes = await parseRoutesFromPython(code, 'app.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(5);
+    const methods = routes.map((r) => r.method).sort();
+    expect(methods).toEqual(['DELETE', 'GET', 'GET', 'POST', 'PUT']);
+    expect(routes[0].path).toBe('/items');
+    expect(routes[2].path).toBe('/items/{id}');
+  });
+
+  it('ignores non-route decorators', async () => {
+    const code = `
+@app.on_event('startup')
+async def startup():
+    pass
+
+@router.get('/api/data')
+async def get_data():
+    pass
+
+@validator('email')
+def validate_email(v):
+    pass
+`;
+    const routes = await parseRoutesFromPython(code, 'app.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].method).toBe('GET');
+    expect(routes[0].path).toBe('/api/data');
+  });
+
+  it('scan real directory excludes test files', async () => {
+    const tmpDir = makeTmpDir();
+    const testsDir = path.join(tmpDir, 'tests');
+    mkdirSync(testsDir, { recursive: true });
+
+    writeFileSync(
+      path.join(tmpDir, 'main.py'),
+      `from fastapi import FastAPI\napp = FastAPI()\n\n@app.get('/health')\nasync def health():\n    pass\n`,
+    );
+    writeFileSync(
+      path.join(tmpDir, 'test_main.py'),
+      `from fastapi import FastAPI\napp = FastAPI()\n\n@app.get('/test')\nasync def test():\n    pass\n`,
+    );
+    writeFileSync(
+      path.join(testsDir, 'test_api.py'),
+      `from fastapi import FastAPI\napp = FastAPI()\n\n@app.get('/skip')\nasync def skip():\n    pass\n`,
+    );
+
+    const routes = await scanFastAPI(tmpDir, [], DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].path).toBe('/health');
+  });
+});
