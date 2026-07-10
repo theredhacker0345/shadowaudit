@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "build:action": "tsc && cp -r dist dist-action",
     "dev": "ts-node src/index.ts",
     "test": "vitest run",
     "lint": "eslint src/**/*.ts",
@@ -26,6 +27,12 @@
   "engines": {
     "node": ">=18.0.0"
   },
+  "files": [
+    "dist/",
+    "action.yml",
+    "README.md",
+    "LICENSE"
+  ],
   "dependencies": {
     "@babel/parser": "^7.23.9",
     "@babel/traverse": "^7.23.9",
