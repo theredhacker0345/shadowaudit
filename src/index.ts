@@ -3,6 +3,7 @@
 import { Command } from 'commander';
 import { logger } from './utils/logger';
 import { loadConfig } from './config';
+import { scanExpress } from './scanners/express';
 import { Config } from './types';
 
 const program = new Command();
@@ -43,7 +44,14 @@ async function main(): Promise<void> {
   logger.info(`Fail on   : ${config.failOn}`);
   logger.info(`Framework : ${framework}`);
 
-  logger.warn('Scanner engine not yet implemented — run prompt 3 next');
+  if (framework === 'express' || framework === 'auto-detect') {
+    logger.info('Running Express.js route scanner...');
+    const routes = await scanExpress(config.dir!, config.ignore!);
+    logger.success(`Found ${routes.length} routes in ${config.dir}`);
+    routes.forEach((r) => {
+      logger.info(`  ${r.method} ${r.path} → ${r.file}:${r.line}`);
+    });
+  }
 
   process.exit(0);
 }
