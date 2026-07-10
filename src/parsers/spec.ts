@@ -16,10 +16,13 @@ const HTTP_METHODS = new Set<string>([
 
 type SpecFormat = 'json' | 'yaml' | 'unknown';
 
-interface ParsedSpec {
+export interface ParsedSpec {
   openapi?: string;
   swagger?: string;
+  basePath?: string;
+  servers?: Array<{ url?: string }>;
   paths?: Record<string, Record<string, unknown> | undefined>;
+  [key: string]: unknown;
 }
 
 /**
@@ -174,6 +177,61 @@ export async function parseSpec(
   });
 
   return routes;
+}
+
+/**
+ * Reads and parses a spec file (steps A+B of parseSpec) but returns the raw
+ * parsed object instead of extracting routes. Used by the comparator to
+ * extract Swagger `basePath` and OpenAPI 3.x `servers[0].url` prefixes that
+ * are not part of the `paths` object.
+ *
+ * Returns null if the file is missing, has an unsupported extension, fails
+ * to parse, or is not a valid top-level object. Never throws.
+ */
+export async function parseSpecRaw(
+  specPath: string,
+): Promise<ParsedSpec | null> {
+  try {
+    await access(specPath);
+  } catch {
+    logger.warn(`Spec file not found: ${specPath}`);
+    return null;
+  }
+
+  const format = detectFormat(specPath);
+  if (format === 'unknown') {
+    const ext = path.extname(specPath) || '<no extension>';
+    logger.warn(`Unsupported spec format: ${ext}`);
+    return null;
+  }
+
+  let content: string;
+  try {
+    content = await readFile(specPath, 'utf-8');
+  } catch {
+    logger.warn(`Could not read spec file: ${specPath}`);
+    return null;
+  }
+
+  let parsed: unknown;
+  try {
+    if (format === 'json') {
+      parsed = JSON.parse(content);
+    } else {
+      parsed = yaml.load(content);
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    logger.warn(`Could not parse spec file: ${msg}`);
+    return null;
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    logger.warn('Spec content is not a valid object');
+    return null;
+  }
+
+  return parsed as ParsedSpec;
 }
 
 export default parseSpec;

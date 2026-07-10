@@ -4,7 +4,9 @@ import { Command } from 'commander';
 import { logger } from './utils/logger';
 import { loadConfig } from './config';
 import { scanExpress } from './scanners/express';
-import { Config } from './types';
+import { parseSpec, parseSpecRaw } from './parsers/spec';
+import { compareRoutes, extractSpecPrefixes } from './comparator';
+import { Config, Route } from './types';
 
 const program = new Command();
 
@@ -44,16 +46,60 @@ async function main(): Promise<void> {
   logger.info(`Fail on   : ${config.failOn}`);
   logger.info(`Framework : ${framework}`);
 
+  let scannedRoutes: Route[] = [];
+
   if (framework === 'express' || framework === 'auto-detect') {
     logger.info('Running Express.js route scanner...');
-    const routes = await scanExpress(config.dir!, config.ignore!);
-    logger.success(`Found ${routes.length} routes in ${config.dir}`);
-    routes.forEach((r) => {
+    scannedRoutes = await scanExpress(config.dir!, config.ignore!);
+    logger.success(`Found ${scannedRoutes.length} routes in ${config.dir}`);
+    scannedRoutes.forEach((r) => {
       logger.info(`  ${r.method} ${r.path} → ${r.file}:${r.line}`);
     });
   }
 
-  process.exit(0);
+  if (!config.spec) {
+    logger.warn(
+      'No spec file provided — skipping delta comparison. Use --spec to enable.',
+    );
+    process.exit(0);
+  }
+
+  // Load raw spec for prefix extraction, then the route list, then compare.
+  const rawSpec = await parseSpecRaw(config.spec);
+  const documentedRoutes = await parseSpec(config.spec);
+  const prefixes = rawSpec ? extractSpecPrefixes(rawSpec) : {};
+
+  const result = compareRoutes(scannedRoutes, documentedRoutes, {
+    specBasePath: prefixes.basePath,
+    specServerPrefix: prefixes.serverPrefix,
+  });
+
+  logger.info('─'.repeat(50));
+  logger.info(`Total routes scanned : ${result.stats.total}`);
+  logger.info(`Documented           : ${result.stats.documented}`);
+  logger.info(`Undocumented         : ${result.stats.undocumented}`);
+  logger.info('─'.repeat(50));
+  logger.info(
+    `Findings: ${result.findings.length} (${result.stats.critical} critical, ${result.stats.high} high)`,
+  );
+
+  // Exit code logic — fail the CI pipeline if findings breach the threshold.
+  //   fail-on=critical → exit 1 if any CRITICAL findings
+  //   fail-on=high     → exit 1 if any CRITICAL or HIGH findings
+  //   fail-on=info     → exit 1 if any findings at all
+  let shouldFail = false;
+  if (config.failOn === 'critical' && result.stats.critical > 0) {
+    shouldFail = true;
+  } else if (
+    config.failOn === 'high' &&
+    (result.stats.critical > 0 || result.stats.high > 0)
+  ) {
+    shouldFail = true;
+  } else if (config.failOn === 'info' && result.findings.length > 0) {
+    shouldFail = true;
+  }
+
+  process.exit(shouldFail ? 1 : 0);
 }
 
 main();

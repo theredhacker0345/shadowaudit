@@ -35,3 +35,18 @@ export interface DocumentedRoute {
   method: string;   // uppercase: 'GET', 'POST', etc.
   path: string;     // exactly as written in spec: '/api/users/{id}'
 }
+
+export interface ComparisonResult {
+  scannedRoutes: Route[];
+  documentedRoutes: DocumentedRoute[];
+  undocumentedRoutes: Route[];
+  findings: Finding[];
+  stats: {
+    total: number;
+    documented: number;
+    undocumented: number;
+    critical: number;
+    high: number;
+    info: number;
+  };
+}
