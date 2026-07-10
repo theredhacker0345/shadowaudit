@@ -30,11 +30,11 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: shadowaudit scan
-        uses: darkmaster0345/shadow-Audit@v0.1.0-beta
-        with:
-          dir: './src'
-          spec: ''
-          fail-on: 'high'
-          post-comment: 'false'
+      # Self-scan: run shadowaudit against its own src/ to dogfood the tool.
+      # Uses the locally-built dist/index.js (not the published action) so the
+      # workflow doesn't depend on a release tag being present.
+      # continue-on-error: true because our src/ has no Express routes to scan
+      # (we're the scanner, not a consumer) — this step is for smoke-testing.
+      - name: shadowaudit self-scan
+        run: node dist/index.js --dir ./src --framework express --fail-on high
         continue-on-error: true

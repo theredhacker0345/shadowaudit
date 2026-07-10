@@ -1,7 +1,25 @@
 # shadowaudit v0.3.0 Roadmap
 
 This file tracks planned improvements for v0.3.0, based on real-world testing
-against production codebases (Ghost CMS, node-express-boilerplate, and others).
+against production codebases (TryGhost/Ghost, hagopj13/node-express-boilerplate).
+
+## VDP test findings (TryGhost/Ghost)
+
+shadowaudit v0.2.1 was tested against Ghost CMS — a production Express.js
+publishing platform with a self-hosted vulnerability disclosure program
+(https://docs.ghost.org/security).
+
+**Scan results:** 302 real HTTP routes detected. After manual verification:
+- **0 real vulnerabilities found** — Ghost's admin API is properly secured
+  with `mw.authAdminApi` on every route
+- **11 false positives** from `config.get()` calls (object-name filtering gap)
+- **213 false negatives** where auth was applied but not detected (custom
+  middleware name `authAdminApi` not in hardcoded patterns)
+- **20 true positives** on Content API routes (correctly detected `authenticatePublic`)
+
+These findings directly shaped the v0.3.0 priorities below.
+
+---
 
 ## Priority 1 — Accuracy improvements (fix false positives/negatives)
 
@@ -15,29 +33,43 @@ GET paths → config.get('paths')           ← false positive
 GET caching:admin:maxAge → config.get()   ← false positive
 ```
 
+**Found in:** Ghost CMS scan (11 false positives from `config.get()` calls
+in `app.js`, `middleware/*.js`, etc.)
+
 **Fix:** Only match route calls when the object name is a known Express object:
 `app`, `router`, `api`, `server`. Skip `config`, `settings`, `store`, etc.
 
-**Impact:** Eliminates ~11 false positives on Ghost CMS scan (3.6% of findings).
+**Impact:** Eliminates 11 false positives on Ghost CMS scan (3.6% of findings).
+Prevents noise on any codebase using `.get()` for config/settings access.
 
 **File:** `src/scanners/express.ts` — `isMemberCall()` function
 
 ---
 
-### 2. Configurable auth pattern recognition
+### 2. AST-based auth detection (replace string matching)
 
 **Problem:** Ghost CMS uses `mw.authAdminApi` as its auth middleware. shadowaudit
 doesn't recognize this because `authAdminApi` isn't in the hardcoded patterns.
-Result: 213 routes incorrectly reported as `[no auth]`.
+Result: 213 routes incorrectly reported as `[no auth]` — a 70% false-negative
+rate on the Ghost admin API.
 
-**Fix:** Two approaches:
-- **Quick fix:** Add `authAdmin` and `authenticatePublic` to hardcoded patterns
-- **Proper fix:** AST-based auth detection — walk the route's CallExpression
-  arguments directly and check if any argument is an Identifier whose name
-  contains "auth" (case-insensitive). This catches ANY auth-named middleware
-  without needing a pattern list.
+**Found in:** Ghost CMS scan — every admin API route has `mw.authAdminApi` applied
+but shadowaudit reported them all as unauthenticated.
 
-**Impact:** Eliminates 213 false positives on Ghost CMS scan (70% of findings).
+**Fix:** Walk the route's CallExpression arguments directly via Babel AST.
+For each argument (the middleware between the path and the handler):
+- If it's an Identifier, check if its name contains "auth" (case-insensitive)
+- If it's a CallExpression (`auth()`, `passport.authenticate('jwt')`), check
+  the callee name
+- If it's an ArrayExpression (`[auth, log]`), recurse into elements
+- If it's a MemberExpression (`mw.authAdminApi`), check the property name
+
+This catches ANY auth-named middleware without needing a pattern list, and
+eliminates false positives from comments and surrounding scope entirely.
+
+**Impact:** Eliminates 213 false negatives on Ghost CMS scan (70% of findings).
+Also eliminates the comment-stripping complexity (the AST doesn't include
+comments as code).
 
 **File:** `src/scanners/auth.ts` — new `detectAuthFromAST()` function
 
@@ -53,15 +85,17 @@ router.post('/db/backup',
 );
 ```
 
-The inline auth check scans the route line + 5 continuation lines, but the
-auth middleware is on the 2nd line. The check DOES scan this line, but the
-pattern matching fails because `authAdminApi` isn't recognized.
+The current string-based inline check scans the route line + 5 continuation
+lines, but the auth middleware is on the 2nd line. The check DOES scan this
+line, but the pattern matching fails because `authAdminApi` isn't recognized.
 
-**Fix:** Once #2 (AST-based auth detection) is implemented, this is automatically
-solved — the AST walker will see `mw.authAdminApi` as the 2nd argument to
-`router.post()`.
+**Found in:** Ghost CMS scan — `/db/backup`, `/members/upload`, `/settings/routes/yaml`,
+`/themes/upload` all use multi-line declarations with auth on continuation lines.
 
-**File:** `src/scanners/express.ts` — `extractRoutes()` function
+**Fix:** Automatically solved by #2 (AST-based auth detection) — the AST walker
+sees all arguments to `router.post()` regardless of which line they're on.
+
+**File:** Solved by #2
 
 ---
 
