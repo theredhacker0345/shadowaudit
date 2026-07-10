@@ -1,6 +1,6 @@
 {
   "name": "shadowaudit",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Static API security scanner — detects undocumented and unauthenticated Express.js routes before they reach production",
   "main": "dist/index.js",
   "bin": {

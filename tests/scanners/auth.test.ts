@@ -109,4 +109,63 @@ router.get('/x', handler)
     // A truly public route with no auth markers anywhere returns false.
     expect(detectAuth(`router.get('/x', handler)\n`, 1, ['nada'])).toBe(false);
   });
+
+  // ─── v0.2.1: comment stripping tests ──────────────────────────────────
+
+  it('does NOT detect auth in line comments', () => {
+    const code = `
+// TODO: add authenticate middleware
+router.get('/public', handler)
+`;
+    // routeLine = 3 (the router.get line)
+    const result = detectAuthInRoute(code, 3, '/public', DEFAULT_PATTERNS);
+    expect(result).toBe(false);
+  });
+
+  it('does NOT detect auth in inline line comments', () => {
+    const code = `
+router.get('/public', handler)  // should add authenticate
+`;
+    const result = detectAuthInRoute(code, 2, '/public', DEFAULT_PATTERNS);
+    expect(result).toBe(false);
+  });
+
+  it('does NOT detect auth in block comments', () => {
+    const code = `
+/* This route needs authenticate middleware added */
+router.get('/public', handler)
+`;
+    const result = detectAuthInRoute(code, 3, '/public', DEFAULT_PATTERNS);
+    expect(result).toBe(false);
+  });
+
+  it('does NOT detect auth in multi-line block comments', () => {
+    const code = `
+/*
+ * TODO: add authenticate middleware
+ * before this route goes to production
+ */
+router.get('/public', handler)
+`;
+    const result = detectAuthInRoute(code, 6, '/public', DEFAULT_PATTERNS);
+    expect(result).toBe(false);
+  });
+
+  // ─── v0.2.1: expanded hardcoded patterns tests ───────────────────────
+
+  it('detects bare auth() function call as middleware', () => {
+    const code = `
+router.get('/secure', auth(), handler)
+`;
+    const result = detectAuthInRoute(code, 2, '/secure', DEFAULT_PATTERNS);
+    expect(result).toBe(true);
+  });
+
+  it('detects requireAuth() with parentheses', () => {
+    const code = `
+router.get('/secure', requireAuth(), handler)
+`;
+    const result = detectAuthInRoute(code, 2, '/secure', DEFAULT_PATTERNS);
+    expect(result).toBe(true);
+  });
 });

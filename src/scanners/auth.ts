@@ -47,20 +47,27 @@ const SCAN_WINDOW_BELOW = 5;
  * `authPatterns` config. These are the most common auth middleware names
  * across the Node/Express ecosystem, so even if the user hasn't configured
  * anything, we still catch them.
+ *
+ * v0.2.1: Added `auth(`, `requireAuth(`, `ensureLoggedIn(` (the parenthesized
+ * forms) to catch bare function-call middleware like `auth()` and
+ * `requireAuth()` which are common in custom Express middleware.
  */
 const HARDCODED_PATTERNS: readonly string[] = [
   '.authenticate(',
   '.authorize(',
   'requireAuth',
+  'requireAuth(',
   'isAuthenticated',
   'verifyToken',
   'checkAuth',
   'ensureLoggedIn',
+  'ensureLoggedIn(',
   'passport.authenticate',
   'jwt.verify',
   'bearerAuth',
   'apiKeyAuth',
   'basicAuth',
+  'auth(',
 ];
 
 /**
@@ -79,6 +86,38 @@ const ROUTE_DECLARATION_REGEX =
 
 function isRouteDeclarationLine(line: string): boolean {
   return ROUTE_DECLARATION_REGEX.test(line);
+}
+
+/**
+ * Strips JavaScript/TypeScript comments from a line of code.
+ *
+ * Removes:
+ *   - `//` line comments (everything from `//` to end of line)
+ *   - `/* ... *​/` block comment fragments on a single line
+ *
+ * This prevents auth patterns mentioned in COMMENTS from producing false
+ * positives. For example:
+ *
+ *   // TODO: add authenticate middleware
+ *   router.get('/public', handler)   ← should NOT report hasAuth: true
+ *
+ * The stripping is intentionally simple — it doesn't track string literals,
+ * so `const url = 'http://example.com'` would have `/example.com'` stripped.
+ * This is the SAFE direction for a security scanner: stripping too much
+ * means fewer false positives, not more false negatives.
+ *
+ * Multi-line block comments (`/* ... *​/` spanning lines) are handled at
+ * the window level by `stripBlockComments` in `buildScopeWindowText`.
+ */
+function stripLineComment(line: string): string {
+  // Remove /* ... */ on the same line (inline block comments)
+  let result = line.replace(/\/\*.*?\*\//g, '');
+  // Remove // to end of line (line comments)
+  const commentIdx = result.indexOf('//');
+  if (commentIdx >= 0) {
+    result = result.slice(0, commentIdx);
+  }
+  return result;
 }
 
 /**
@@ -117,9 +156,44 @@ function buildScopeWindowText(
   const kept: string[] = [];
   let parenDepth = 0;
   let insideRouteCall = false;
+  let insideBlockComment = false;
 
   for (let i = aboveStart; i <= belowEnd; i++) {
-    const line = lines[i] ?? '';
+    let line = lines[i] ?? '';
+
+    // Handle multi-line block comments. If we're inside a /* */ block,
+    // skip lines until we find the closing */.
+    if (insideBlockComment) {
+      const closeIdx = line.indexOf('*/');
+      if (closeIdx >= 0) {
+        // Found the close — keep everything after */ (stripped of comments)
+        insideBlockComment = false;
+        line = line.slice(closeIdx + 2);
+        line = stripLineComment(line);
+      } else {
+        // Still inside the block comment — skip this line entirely.
+        continue;
+      }
+    } else {
+      // Check if this line opens a block comment that doesn't close on
+      // the same line.
+      const openIdx = line.indexOf('/*');
+      const closeIdx = line.indexOf('*/');
+      if (openIdx >= 0 && (closeIdx < 0 || closeIdx < openIdx)) {
+        // Block comment opens but doesn't close on this line.
+        // Keep everything before the /*, then enter block-comment mode.
+        line = line.slice(0, openIdx);
+        insideBlockComment = true;
+      } else {
+        // Normal line — strip inline comments.
+        line = stripLineComment(line);
+      }
+    }
+
+    // Skip empty lines (after comment stripping, some lines may be empty).
+    if (line.trim() === '' && !insideRouteCall) {
+      continue;
+    }
 
     if (insideRouteCall) {
       // We're inside a sibling route's argument list — count parens to find
@@ -236,12 +310,28 @@ export function detectAuthInRoute(
 
   // INLINE — check the route line itself plus up to SCAN_WINDOW_BELOW
   // continuation lines (catches multi-line middleware arrays).
+  // Strip comments from each line so auth patterns in comments don't
+  // produce false positives. Also strip SIBLING route declarations —
+  // if a line in the inline window is itself a route declaration (e.g.
+  // `router.get('/other', requireAuth(), handler)`), stop scanning
+  // because everything after belongs to the sibling's function.
   const inlineEnd = Math.min(
     lines.length - 1,
     routeLine - 1 + SCAN_WINDOW_BELOW,
   );
   const inlineStart = Math.max(0, routeLine - 1);
-  const inlineText = lines.slice(inlineStart, inlineEnd + 1).join('\n');
+  const inlineLines: string[] = [];
+  for (let i = inlineStart; i <= inlineEnd; i++) {
+    const stripped = stripLineComment(lines[i] ?? '');
+    // The first line (i === inlineStart) is THIS route's decorator/line —
+    // always keep it. Subsequent route-declaration lines belong to
+    // siblings — stop scanning.
+    if (i !== inlineStart && isRouteDeclarationLine(stripped)) {
+      break;
+    }
+    inlineLines.push(stripped);
+  }
+  const inlineText = inlineLines.join('\n');
 
   if (matchesAnyPattern(inlineText, authPatterns)) {
     return true;
