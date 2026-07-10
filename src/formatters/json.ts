@@ -1,0 +1,47 @@
+import { ComparisonResult, Finding } from '../types';
+
+/**
+ * Maps a Finding to the JSON output shape used by the `--format json` output.
+ * Flattens the nested `route` sub-object into top-level fields for easier
+ * consumption by downstream tooling (CI dashboards, log aggregators).
+ */
+function findingToJson(finding: Finding) {
+  return {
+    severity: finding.severity,
+    method: finding.route.method,
+    path: finding.route.path,
+    file: finding.route.file,
+    line: finding.route.line,
+    hasAuth: finding.route.hasAuth,
+    reason: finding.reason,
+  };
+}
+
+/**
+ * Builds the JSON output string for `--format json`.
+ *
+ * Shape:
+ *   {
+ *     "scanMeta": { tool, version, timestamp, stats },
+ *     "findings": [{ severity, method, path, file, line, hasAuth, reason }],
+ *     "documentedRoutes": [{ method, path }]
+ *   }
+ *
+ * Indented with 2 spaces for human readability; safe to pipe through `jq`.
+ */
+export function formatJson(result: ComparisonResult): string {
+  const payload = {
+    scanMeta: {
+      tool: 'shadowaudit',
+      version: '0.1.0',
+      timestamp: new Date().toISOString(),
+      stats: result.stats,
+    },
+    findings: result.findings.map(findingToJson),
+    documentedRoutes: result.documentedRoutes,
+  };
+
+  return JSON.stringify(payload, null, 2);
+}
+
+export default formatJson;

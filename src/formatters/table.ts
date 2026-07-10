@@ -1,0 +1,163 @@
+import Table from 'cli-table3';
+import chalk from 'chalk';
+import { ComparisonResult, Config, Finding } from '../types';
+
+/**
+ * Truncates a string to `maxLen` characters, appending '..' if shortened.
+ * Keeps the table layout stable even with very long paths or file names.
+ */
+function truncate(value: string, maxLen: number): string {
+  if (value.length <= maxLen) return value;
+  return value.slice(0, maxLen - 2) + '..';
+}
+
+const SEVERITY_RANK: Record<Finding['severity'], number> = {
+  CRITICAL: 0,
+  HIGH: 1,
+  INFO: 2,
+};
+
+/**
+ * Sort findings for terminal display:
+ *   1. CRITICAL first, then HIGH, then INFO
+ *   2. Within same severity: alphabetical by path
+ *
+ * Returns a new array — does not mutate the input.
+ */
+function sortFindings(findings: Finding[]): Finding[] {
+  return [...findings].sort((a, b) => {
+    const rankDiff = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+    if (rankDiff !== 0) return rankDiff;
+    if (a.route.path !== b.route.path) {
+      return a.route.path < b.route.path ? -1 : 1;
+    }
+    return 0;
+  });
+}
+
+function severityCell(severity: Finding['severity']): string {
+  switch (severity) {
+    case 'CRITICAL':
+      return chalk.red.bold('CRITICAL');
+    case 'HIGH':
+      return chalk.yellow.bold('HIGH');
+    case 'INFO':
+      return chalk.blue('INFO');
+    default:
+      return severity;
+  }
+}
+
+function authCell(hasAuth: boolean): string {
+  return hasAuth ? chalk.green('YES') : chalk.red('NO');
+}
+
+function pad(str: string, width: number): string {
+  // Visible-length pad (chalk color codes are zero-width in the terminal
+  // but cli-table3 measures string length, not visible length, so this
+  // keeps the box drawing aligned).
+  if (str.length >= width) return str;
+  return str + ' '.repeat(width - str.length);
+}
+
+/**
+ * Renders the full scan report to the terminal as a colored table + summary.
+ *
+ * Layout:
+ *   1. Header banner
+ *   2. (if no findings) green success message, return early
+ *   3. Findings table (cli-table3) with severity / method / path / file / line / auth
+ *   4. Summary box with stats and severity counts
+ *   5. Recommendation line (red fail / yellow review)
+ */
+export function formatTable(
+  result: ComparisonResult,
+  _config: Config,
+): void {
+  // SECTION 1 — Header
+  console.log(
+    '╔══════════════════════════════════════════════╗',
+  );
+  console.log(
+    '║           shadowaudit — Scan Report          ║',
+  );
+  console.log(
+    '╚══════════════════════════════════════════════╝',
+  );
+
+  // SECTION 2 — No findings → success message, early return
+  if (result.findings.length === 0) {
+    console.log(
+      chalk.green(
+        '✓ No shadow API routes detected. All routes are documented in your OpenAPI spec.',
+      ),
+    );
+    return;
+  }
+
+  // SECTION 3 — Findings table
+  const table = new Table({
+    head: [
+      'SEVERITY',
+      'METHOD',
+      'PATH',
+      'FILE',
+      'LINE',
+      'AUTH',
+    ],
+    colWidths: [10, 8, 35, 35, 6, 6],
+    style: { head: ['white'] },
+  });
+
+  const sorted = sortFindings(result.findings);
+  for (const finding of sorted) {
+    table.push([
+      severityCell(finding.severity),
+      chalk.cyan(finding.route.method),
+      truncate(finding.route.path, 35),
+      truncate(finding.route.file, 35),
+      String(finding.route.line),
+      authCell(finding.route.hasAuth),
+    ]);
+  }
+
+  console.log(table.toString());
+
+  // SECTION 4 — Summary box
+  const { stats } = result;
+  const boxWidth = 43; // inner width of the summary box
+  const line = (label: string, value: string | number): string => {
+    const content = `${label}${value}`;
+    const padded = pad(content, boxWidth);
+    return `│  ${padded}│`;
+  };
+  const divider = `│  ${'─'.repeat(boxWidth - 2)}  │`;
+
+  console.log(`┌${'─'.repeat(boxWidth + 2)}┐`);
+  console.log(line('SCAN SUMMARY', ''));
+  console.log(line('Total routes scanned : ', stats.total));
+  console.log(line('Documented           : ', stats.documented));
+  console.log(line('Undocumented         : ', stats.undocumented));
+  console.log(divider);
+  console.log(line('🔴 CRITICAL          : ', stats.critical));
+  console.log(line('🟡 HIGH              : ', stats.high));
+  console.log(line('🔵 INFO              : ', stats.info));
+  console.log(`└${'─'.repeat(boxWidth + 2)}┘`);
+
+  // SECTION 5 — Recommendation line
+  if (stats.critical > 0) {
+    console.log(
+      chalk.red.bold(
+        `⛔ Pipeline will FAIL — ${stats.critical} critical shadow route(s) detected`,
+      ),
+    );
+  } else if (stats.high > 0) {
+    console.log(
+      chalk.yellow(
+        `⚠️  Review required — ${stats.high} undocumented route(s) with auth detected`,
+      ),
+    );
+  }
+}
+
+export default formatTable;

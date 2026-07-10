@@ -6,6 +6,7 @@ import { loadConfig } from './config';
 import { scanExpress } from './scanners/express';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
+import { runFormatter } from './formatters/index';
 import { Config, Route } from './types';
 
 const program = new Command();
@@ -32,6 +33,20 @@ async function main(): Promise<void> {
   if (options.failOn !== undefined) cliFlags.failOn = options.failOn;
   // framework is not part of Config — kept separately for the banner.
   const framework: string = options.framework ?? 'auto-detect';
+
+  // For machine-readable formats (json, sarif), redirect all human-readable
+  // console.log output to stderr so stdout contains ONLY the JSON/SARIF
+  // payload. This lets users pipe `| jq` cleanly. The original console.log
+  // is restored before runFormatter prints the structured output.
+  //
+  // We check the CLI flag directly (before loadConfig) because loadConfig
+  // and the spec parser themselves emit logger.info lines to stdout.
+  const isMachineReadable =
+    options.format === 'json' || options.format === 'sarif';
+  const origConsoleLog = console.log;
+  if (isMachineReadable) {
+    console.log = (...args: unknown[]) => console.error(...args);
+  }
 
   const config: Config = await loadConfig(cliFlags);
 
@@ -84,9 +99,14 @@ async function main(): Promise<void> {
   logger.info(`Documented           : ${result.stats.documented}`);
   logger.info(`Undocumented         : ${result.stats.undocumented}`);
   logger.info('─'.repeat(50));
-  logger.info(
-    `Findings: ${result.findings.length} (${result.stats.critical} critical, ${result.stats.high} high)`,
-  );
+
+  // Render the full findings report via the configured formatter
+  // (table | json | sarif). Replaces the old one-line findings summary.
+  // Restore console.log first so JSON/SARIF output goes to real stdout.
+  if (isMachineReadable) {
+    console.log = origConsoleLog;
+  }
+  runFormatter(result, config);
 
   // Exit code logic — fail the CI pipeline if findings breach the threshold.
   //   fail-on=critical → exit 1 if any CRITICAL findings
