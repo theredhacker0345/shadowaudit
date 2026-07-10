@@ -2,9 +2,36 @@
 
 > Static API security scanner — finds undocumented and unauthenticated routes before they reach production
 
-[![CI](https://github.com/darkmaster0345/shadow-Audit/actions/workflows/ci.yml/badge.svg)](https://github.com/darkmaster0345/shadow-Audit/actions/workflows/ci.yml)
+[![npm version](https://badge.fury.io/js/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
+[![CI](https://github.com/darkmaster0345/shadow-Audit/actions/workflows/shadowaudit.yml/badge.svg)](https://github.com/darkmaster0345/shadow-Audit/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Node.js](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org/)
+
+## Installation
+
+### Global CLI (recommended)
+
+```bash
+npm install -g shadowaudit
+```
+
+### npx (no install needed)
+
+```bash
+npx shadowaudit --dir ./src --spec ./openapi.json
+```
+
+### GitHub Action
+
+Add to `.github/workflows/security.yml`:
+
+```yaml
+- uses: darkmaster0345/shadow-Audit@v0.1.0-beta-2
+  with:
+    dir: './src'
+    spec: './openapi.json'
+    fail-on: 'critical'
+```
 
 ## The Problem
 

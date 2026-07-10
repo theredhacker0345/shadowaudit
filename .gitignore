@@ -32,3 +32,9 @@ Thumbs.db
 
 # Test cache
 .vitest/
+
+# ts-node compiled artifacts
+scripts/*.js
+scripts/*.js.map
+scripts/*.d.ts
+scripts/*.d.ts.map

@@ -1,31 +1,21 @@
 {
   "name": "shadowaudit",
   "version": "0.1.0",
-  "description": "Static API security scanner — detects undocumented and unauthenticated routes before they reach production",
+  "description": "Static API security scanner — detects undocumented and unauthenticated Express.js routes before they reach production",
   "main": "dist/index.js",
   "bin": {
-    "shadowaudit": "./dist/index.js"
+    "shadowaudit": "dist/index.js"
   },
   "scripts": {
     "build": "tsc",
-    "build:action": "tsc && cp -r dist dist-action",
     "dev": "ts-node src/index.ts",
     "test": "vitest run",
     "lint": "eslint src/**/*.ts",
-    "prepublishOnly": "npm run build"
-  },
-  "keywords": [
-    "security",
-    "api",
-    "shadow-api",
-    "cli",
-    "devops",
-    "devsecops"
-  ],
-  "author": "Ubaid ur Rehman",
-  "license": "MIT",
-  "engines": {
-    "node": ">=18.0.0"
+    "prepublishOnly": "npm run build && npm run test",
+    "build:action": "tsc && cp -r dist dist-action",
+    "version": "git add -A src",
+    "postversion": "git push && git push --tags",
+    "precheck": "ts-node scripts/prepublish-check.ts"
   },
   "files": [
     "dist/",
@@ -33,6 +23,38 @@
     "README.md",
     "LICENSE"
   ],
+  "keywords": [
+    "security",
+    "api",
+    "shadow-api",
+    "cli",
+    "devops",
+    "devsecops",
+    "openapi",
+    "swagger",
+    "express",
+    "static-analysis",
+    "ast",
+    "sarif",
+    "github-action"
+  ],
+  "author": {
+    "name": "Ubaid ur Rehman",
+    "url": "https://github.com/darkmaster0345"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/darkmaster0345/shadow-Audit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/darkmaster0345/shadow-Audit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/darkmaster0345/shadow-Audit/issues"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "preferGlobal": true,
   "dependencies": {
     "@babel/parser": "^7.23.9",
     "@babel/traverse": "^7.23.9",

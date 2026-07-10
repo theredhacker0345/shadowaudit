@@ -1,0 +1,34 @@
+# Source files (users get compiled dist/ only)
+src/
+tests/
+*.test.ts
+*.spec.ts
+
+# Config files not needed at runtime
+tsconfig.json
+.eslintrc*
+.prettierrc*
+vitest.config*
+
+# Development files
+.github/
+scripts/
+*.sh
+
+# Temp and cache
+*.log
+.cache/
+coverage/
+.nyc_output/
+
+# Environment
+.env
+*.env
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Fixtures and test data
+fixtures/
+__fixtures__/
