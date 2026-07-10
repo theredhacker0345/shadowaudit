@@ -1,0 +1,47 @@
+{
+  "name": "shadowaudit",
+  "version": "0.1.0",
+  "description": "Static API security scanner — detects undocumented and unauthenticated routes before they reach production",
+  "main": "dist/index.js",
+  "bin": {
+    "shadowaudit": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "ts-node src/index.ts",
+    "test": "vitest run",
+    "lint": "eslint src/**/*.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "security",
+    "api",
+    "shadow-api",
+    "cli",
+    "devops",
+    "devsecops"
+  ],
+  "author": "Ubaid ur Rehman",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@babel/parser": "^7.23.9",
+    "@babel/traverse": "^7.23.9",
+    "@types/babel__traverse": "^7.20.5",
+    "chalk": "^4.1.2",
+    "cli-table3": "^0.6.4",
+    "commander": "^11.1.0",
+    "cosmiconfig": "^8.3.6",
+    "glob": "^8.1.0",
+    "js-yaml": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^20.11.16",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.3",
+    "vitest": "^1.2.2"
+  }
+}

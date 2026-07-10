@@ -1,0 +1,32 @@
+export interface Route {
+  method: string;        // GET, POST, PUT, DELETE, PATCH
+  path: string;          // /api/users/:id
+  file: string;          // relative file path
+  line: number;          // line number in file
+  hasAuth: boolean;      // whether auth middleware detected
+}
+
+export interface Finding {
+  route: Route;
+  severity: 'CRITICAL' | 'HIGH' | 'INFO';
+  reason: string;
+}
+
+export interface ScanResult {
+  scannedFiles: number;
+  totalRoutes: number;
+  documentedRoutes: number;
+  undocumentedRoutes: number;
+  findings: Finding[];
+  framework: string;
+  scanDurationMs: number;
+}
+
+export interface Config {
+  spec?: string;                    // path to openapi.json or swagger.yaml
+  dir?: string;                     // directory to scan
+  format?: 'table' | 'json' | 'sarif';
+  failOn?: 'critical' | 'high' | 'info';
+  authPatterns?: string[];          // custom auth middleware names
+  ignore?: string[];                // paths to ignore
+}
