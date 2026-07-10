@@ -55,8 +55,11 @@ describe('compareRoutes', () => {
 
   it('severity is CRITICAL when hasAuth false', () => {
     const scannedRoutes = [route('GET', '/shadow', 'r.ts', 1, false)];
+    // Provide a documented route so the comparison runs (empty spec → 0
+    // findings per BUG 5 fix).
+    const documentedRoutes = [{ method: 'GET', path: '/documented' }];
 
-    const result = compareRoutes(scannedRoutes, []);
+    const result = compareRoutes(scannedRoutes, documentedRoutes);
 
     expect(result.findings).toHaveLength(1);
     expect(result.findings[0].severity).toBe('CRITICAL');
@@ -64,8 +67,10 @@ describe('compareRoutes', () => {
 
   it('severity is HIGH when hasAuth true', () => {
     const scannedRoutes = [route('GET', '/shadow', 'r.ts', 1, true)];
+    // Provide a documented route so the comparison runs.
+    const documentedRoutes = [{ method: 'GET', path: '/documented' }];
 
-    const result = compareRoutes(scannedRoutes, []);
+    const result = compareRoutes(scannedRoutes, documentedRoutes);
 
     expect(result.findings).toHaveLength(1);
     expect(result.findings[0].severity).toBe('HIGH');

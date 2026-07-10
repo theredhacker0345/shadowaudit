@@ -1,4 +1,10 @@
 import { ComparisonResult, Finding } from '../types';
+// Read version dynamically from package.json so SARIF output stays in sync
+// with the published version. resolveJsonModule is enabled in tsconfig.json.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+import { version } from '../../package.json';
+
+const TOOL_VERSION: string = version;
 
 /**
  * SARIF rule IDs and their default severity levels.
@@ -101,7 +107,7 @@ export function formatSarif(result: ComparisonResult): string {
         tool: {
           driver: {
             name: 'shadowaudit',
-            version: '0.1.0',
+            version: TOOL_VERSION,
             informationUri: 'https://shadowaudit.github.io',
             rules: [RULE_CRITICAL, RULE_AUTHED],
           },

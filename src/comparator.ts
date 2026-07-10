@@ -132,20 +132,58 @@ function scannedKey(route: Route): string {
  *      Apply basePath / serverPrefix BEFORE normalization so the two sides
  *      speak the same path dialect.
  *   B. Normalize every scanned route the same way (no prefix needed —
- *      Express paths are already fully-qualified).
+ *      Express paths are already fully-qualified after mount prefix
+ *      reconciliation in the scanner).
  *   C. A scanned route is UNDOCUMENTED if its key is not in the documented
  *      set. `USE`-method routes (Express middleware mounts) are skipped
- *      entirely — they are not endpoints.
+ *      entirely — they are not HTTP endpoints. This includes mount-point
+ *      USE routes like `app.use('/api/v1', router)` — the prefix has
+ *      already been applied to the actual routes by the scanner, so the
+ *      USE route itself should not generate a finding.
  *   D. Each undocumented route becomes a Finding:
  *        - CRITICAL if hasAuth === false (publicly accessible shadow API)
  *        - HIGH     if hasAuth === true  (undocumented but at least gated)
  *   E. Build ComparisonResult with stats and return.
+ *
+ * BUG 5 FIX: When no spec is provided (documentedRoutes is empty), the
+ * comparator returns an empty findings array rather than flagging every
+ * route as undocumented. The "no spec" state is handled by the caller
+ * (index.ts / action.ts) which skips the comparison entirely. But as a
+ * safety net, if documentedRoutes IS empty, we return 0 findings —
+ * treating "no spec" as "everything is documented" is safer than treating
+ * it as "everything is undocumented" for the CI exit-code logic.
  */
 export function compareRoutes(
   scannedRoutes: Route[],
   documentedRoutes: DocumentedRoute[],
   options: CompareOptions = {},
 ): ComparisonResult {
+  // BUG 5 FIX — No spec provided → no findings.
+  // When documentedRoutes is empty, we can't determine what's undocumented.
+  // Return 0 findings so the CI pipeline doesn't fail on every route.
+  // The caller should skip comparison entirely when no spec is provided,
+  // but this is the safety net.
+  if (documentedRoutes.length === 0) {
+    const useCount = scannedRoutes.filter(
+      (r) => r.method.toUpperCase() === 'USE',
+    ).length;
+    const consideredCount = scannedRoutes.length - useCount;
+    return {
+      scannedRoutes,
+      documentedRoutes,
+      undocumentedRoutes: [],
+      findings: [],
+      stats: {
+        total: consideredCount,
+        documented: consideredCount,
+        undocumented: 0,
+        critical: 0,
+        high: 0,
+        info: 0,
+      },
+    };
+  }
+
   // STEP A — Build documented lookup set
   const documentedKeys = new Set<string>();
   for (const dr of documentedRoutes) {
@@ -154,10 +192,9 @@ export function compareRoutes(
 
   // STEP B+C — Find undocumented routes (skip USE-method routes entirely).
   // USE routes are Express middleware mounts (app.use / router.use) — they
-  // are not HTTP endpoints and specs never document them. They are excluded
-  // from `stats.total` as well so the invariant
-  //   total === documented + undocumented
-  // always holds for the user-facing summary.
+  // are not HTTP endpoints and specs never document them. This includes
+  // mount-point USE routes — the prefix has already been applied to the
+  // actual routes by the scanner, so the USE route itself is excluded.
   const undocumentedRoutes: Route[] = [];
   const findings: Finding[] = [];
   let consideredCount = 0;

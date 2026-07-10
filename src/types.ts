@@ -50,3 +50,11 @@ export interface ComparisonResult {
     info: number;
   };
 }
+
+export interface MountPoint {
+  prefix: string;      // '/api/v1' — the mount prefix
+  file: string;        // file where app.use() / include_router() is defined
+  line: number;        // line number of the mount call
+  target?: string;     // variable name or require path of the mounted router
+                        // e.g. 'userRouter' or './routes/users'
+}

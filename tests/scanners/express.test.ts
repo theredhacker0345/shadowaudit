@@ -1,8 +1,14 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtempSync, writeFileSync, rmSync } from 'fs';
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import * as path from 'path';
-import { scanExpress, parseRoutesFromCode } from '../../src/scanners/express';
+import {
+  scanExpress,
+  parseRoutesFromCode,
+  detectMountPoints,
+  applyMountPrefixes,
+} from '../../src/scanners/express';
+import { Route, MountPoint } from '../../src/types';
 
 describe('express scanner', () => {
   const tmpDirs: string[] = [];
@@ -109,5 +115,55 @@ router.get('/users', async (req: Request, res: Response) => {
     const routes = await scanExpress(tmpDir, []);
 
     expect(routes).toHaveLength(1);
+  });
+
+  // ─── Mount prefix tests ────────────────────────────────────────────────
+
+  it('detectMountPoints finds app.use mounts', () => {
+    const code = `
+const app = express()
+app.use('/api/v1', userRouter)
+app.use('/api/v1', require('./routes/products'))
+app.use('/', globalMiddleware)
+`;
+    const mountPoints = detectMountPoints(code, 'app.js');
+
+    // The '/' mount is skipped — not a real prefix.
+    expect(mountPoints).toHaveLength(2);
+    expect(mountPoints[0].prefix).toBe('/api/v1');
+    expect(mountPoints[0].target).toBe('userRouter');
+    expect(mountPoints[1].prefix).toBe('/api/v1');
+    expect(mountPoints[1].target).toBe('./routes/products');
+  });
+
+  it('mount prefix applied to routes', () => {
+    const routes: Route[] = [
+      { method: 'GET', path: '/users', file: 'routes/users.js', line: 5, hasAuth: false },
+    ];
+    const mountPoints: MountPoint[] = [
+      { prefix: '/api/v1', file: 'app.js', line: 3, target: './routes/users' },
+    ];
+    const allFiles = ['routes/users.js', 'app.js'];
+
+    const result = applyMountPrefixes(routes, mountPoints, allFiles);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].path).toBe('/api/v1/users');
+  });
+
+  it('no double-prefix application', () => {
+    const routes: Route[] = [
+      { method: 'GET', path: '/api/v1/users', file: 'routes/users.js', line: 5, hasAuth: false },
+    ];
+    const mountPoints: MountPoint[] = [
+      { prefix: '/api/v1', file: 'app.js', line: 3, target: './routes/users' },
+    ];
+    const allFiles = ['routes/users.js', 'app.js'];
+
+    const result = applyMountPrefixes(routes, mountPoints, allFiles);
+
+    // Route already starts with /api/v1 — should NOT become /api/v1/api/v1/users
+    expect(result).toHaveLength(1);
+    expect(result[0].path).toBe('/api/v1/users');
   });
 });

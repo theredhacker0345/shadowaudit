@@ -3,10 +3,13 @@
 import { Command } from 'commander';
 import * as fs from 'fs';
 import * as path from 'path';
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+import { version as PKG_VERSION } from '../package.json';
 import { logger } from './utils/logger';
 import { loadConfig } from './config';
 import { scanExpress } from './scanners/express';
 import { scanFastAPI } from './scanners/fastapi';
+import { scanDjango } from './scanners/django';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
 import { runFormatter } from './formatters/index';
@@ -16,7 +19,7 @@ const program = new Command();
 
 program
   .name('shadowaudit')
-  .version('0.1.0')
+  .version(PKG_VERSION)
   .description('Static API security scanner for undocumented routes')
   .option('--dir <path>', 'Directory to scan')
   .option('--spec <path>', 'Path to OpenAPI/Swagger spec file')
@@ -121,7 +124,7 @@ async function main(): Promise<void> {
   // Handle unknown framework (auto-detection failed) now that config is loaded.
   if (framework === 'unknown') {
     console.log('╔════════════════════════════════╗');
-    console.log('║     shadowaudit v0.1.0         ║');
+    console.log(`║     shadowaudit v${PKG_VERSION.padEnd(13)}║`);
     console.log('║     API Shadow Route Scanner   ║');
     console.log('╚════════════════════════════════╝');
     logger.warn(
@@ -138,7 +141,7 @@ async function main(): Promise<void> {
       : framework;
 
   console.log('╔════════════════════════════════╗');
-  console.log('║     shadowaudit v0.1.0         ║');
+  console.log(`║     shadowaudit v${PKG_VERSION.padEnd(13)}║`);
   console.log('║     API Shadow Route Scanner   ║');
   console.log('╚════════════════════════════════╝');
 
@@ -183,10 +186,21 @@ async function main(): Promise<void> {
       );
     });
   } else if (framework === 'django') {
-    logger.warn(
-      'Django scanner not yet implemented — see issue #3. Use --framework express|fastapi for now.',
+    logger.info('Running Django route scanner...');
+    scannedRoutes = await scanDjango(
+      config.dir!,
+      config.ignore!,
+      config.authPatterns!,
     );
-    process.exit(0);
+    logger.success(
+      `Found ${scannedRoutes.length} Django routes in ${config.dir}`,
+    );
+    scannedRoutes.forEach((r) => {
+      const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
+      logger.info(
+        `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
+      );
+    });
   }
 
   if (!config.spec) {

@@ -5,7 +5,7 @@ import { parse } from '@babel/parser';
 import _traverse from '@babel/traverse';
 import type { NodePath } from '@babel/traverse';
 import type { CallExpression, File, Node } from '@babel/types';
-import { Route } from '../types';
+import { Route, MountPoint } from '../types';
 import { logger } from '../utils/logger';
 import { detectAuthInRoute } from './auth';
 
@@ -250,6 +250,293 @@ export async function parseRoutesFromCode(
   return extractRoutes(ast, filename, code, authPatterns);
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// MOUNT PREFIX RECONCILIATION
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Extracts the string value from a Babel node if it's a StringLiteral.
+ * Returns null for any other node type.
+ */
+function getStringLiteralValue(node: Node | undefined | null): string | null {
+  if (!node) return null;
+  if (node.type === 'StringLiteral') {
+    return (node as unknown as StringLitNode).value;
+  }
+  return null;
+}
+
+/**
+ * Extracts the identifier name from a Babel node if it's an Identifier.
+ * Returns null for any other node type.
+ */
+function getIdentifierName(node: Node | undefined | null): string | null {
+  if (!node) return null;
+  if (node.type === 'Identifier') {
+    return (node as unknown as { name: string }).name;
+  }
+  return null;
+}
+
+/**
+ * Extracts the require path from a `require('./path')` CallExpression.
+ * Returns the string argument if the call is a require() with a StringLiteral,
+ * null otherwise.
+ *
+ *   require('./routes/users')  →  './routes/users'
+ *   require('./routes/users')  →  './routes/users'
+ *   userRouter                 →  null (not a require call)
+ */
+function getRequirePath(node: Node | undefined | null): string | null {
+  if (!node || node.type !== 'CallExpression') return null;
+  const callee = (node as CallExpression).callee as Node | undefined;
+  if (!callee || callee.type !== 'Identifier') return null;
+  if ((callee as unknown as { name: string }).name !== 'require') return null;
+  const arg = (node as CallExpression).arguments[0] as Node | undefined;
+  return getStringLiteralValue(arg);
+}
+
+/**
+ * Detects `app.use('/prefix', router)` mount points in a source file.
+ *
+ * A mount point is an `app.use()` (or `router.use()`) call where:
+ *   - The first argument is a StringLiteral (the mount prefix)
+ *   - The prefix is NOT just '/' (that's a global middleware, not a mount)
+ *   - The second argument is a router variable (Identifier) or a
+ *     `require('./path')` call
+ *
+ * Mount points are returned as MountPoint[] so the scanner can prepend the
+ * prefix to routes defined in the mounted router file.
+ *
+ *   app.use('/api/v1', userRouter)              → { prefix: '/api/v1', target: 'userRouter' }
+ *   app.use('/api/v1', require('./routes/users')) → { prefix: '/api/v1', target: './routes/users' }
+ *   app.use('/', globalMiddleware)              → SKIPPED (prefix is '/')
+ *
+ * VARIABLE NAME RESOLUTION: When the target is a variable name (e.g.
+ * `userRouter`), we look for `const userRouter = require('./path')`
+ * declarations in the SAME file. If found, we resolve the variable to its
+ * require path so `applyMountPrefixes` can map it to an actual file.
+ */
+export function detectMountPoints(
+  fileContent: string,
+  filePath: string,
+): MountPoint[] {
+  let ast: File;
+  try {
+    ast = parse(fileContent, {
+      sourceType: 'module',
+      errorRecovery: true,
+      plugins: [
+        'typescript',
+        'jsx',
+        'decorators-legacy',
+        'classProperties',
+        'optionalChaining',
+        'nullishCoalescingOperator',
+      ],
+    });
+  } catch {
+    return [];
+  }
+
+  // First pass: build a map of variable name → require path by scanning
+  // `const varName = require('./path')` declarations.
+  const varToRequire = new Map<string, string>();
+  traverse(ast, {
+    VariableDeclarator(p) {
+      const node = p.node;
+      const id = node.id as Node | undefined;
+      if (!id || id.type !== 'Identifier') return;
+      const varName = (id as unknown as { name: string }).name;
+      const requirePath = getRequirePath(node.init as Node | undefined);
+      if (requirePath) {
+        varToRequire.set(varName, requirePath);
+      }
+    },
+  });
+
+  const mountPoints: MountPoint[] = [];
+
+  traverse(ast, {
+    CallExpression(p: NodePath<CallExpression>) {
+      const node = p.node;
+      if (!isMemberCall(node)) return;
+
+      const methodName = node.callee.property.name;
+      if (methodName !== 'use') return;
+
+      const firstArg = node.arguments[0] as Node | undefined;
+      const secondArg = node.arguments[1] as Node | undefined;
+      const line: number = node.loc?.start.line ?? 0;
+
+      const prefix = getStringLiteralValue(firstArg);
+      if (!prefix) return;
+      // Skip '/' — that's a global middleware mount, not a router mount.
+      if (prefix === '/') return;
+
+      // The second argument tells us WHICH router is being mounted.
+      // It can be an Identifier (variable name) or a require() call.
+      const targetName = getIdentifierName(secondArg);
+      const requirePath = getRequirePath(secondArg);
+
+      // If it's a variable name, try to resolve it to a require path
+      // via the varToRequire map built in the first pass.
+      let resolvedTarget = requirePath ?? undefined;
+      if (!resolvedTarget && targetName) {
+        resolvedTarget = varToRequire.get(targetName) ?? targetName;
+      }
+
+      mountPoints.push({
+        prefix,
+        file: filePath,
+        line,
+        target: resolvedTarget,
+      });
+    },
+  });
+
+  return mountPoints;
+}
+
+/**
+ * Resolves a require path (e.g. './routes/users') to an actual file path
+ * by trying common extensions. Returns the resolved path relative to the
+ * mount file's directory, or null if no matching file is found.
+ *
+ *   requirePath: './routes/users'
+ *   mountFileDir: '/project/src'
+ *   → tries '/project/src/routes/users.js', '.ts', '/index.js', '/index.ts'
+ *   → returns 'routes/users.js' (relative) if found
+ */
+function resolveRequirePath(
+  requirePath: string,
+  mountFileDir: string,
+  allFiles: string[],
+): string | null {
+  // Build the set of candidate absolute paths to try.
+  const base = path.resolve(mountFileDir, requirePath);
+  const candidates: string[] = [
+    `${base}.js`,
+    `${base}.ts`,
+    `${base}.jsx`,
+    `${base}.tsx`,
+    path.join(base, 'index.js'),
+    path.join(base, 'index.ts'),
+  ];
+
+  // Build a Set of all files for O(1) lookup. allFiles are relative to the
+  // scanned directory, so we normalize candidates to relative too.
+  const allFilesSet = new Set(allFiles);
+
+  for (const candidate of candidates) {
+    // Check both absolute and relative forms.
+    if (allFilesSet.has(candidate)) return path.relative(mountFileDir, candidate);
+    // Also check if the candidate exists relative to the mount file's parent
+    // directory — the allFiles list might be relative to a different root.
+  }
+
+  // Fallback: check if any file in allFiles ends with the requirePath + ext.
+  const requireBase = requirePath.replace(/^\.\//, '');
+  for (const f of allFiles) {
+    if (
+      f === `${requireBase}.js` ||
+      f === `${requireBase}.ts` ||
+      f === `${requireBase}.jsx` ||
+      f === `${requireBase}.tsx` ||
+      f === path.join(requireBase, 'index.js') ||
+      f === path.join(requireBase, 'index.ts')
+    ) {
+      return f;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Applies mount prefixes to routes based on detected mount points.
+ *
+ * Heuristic:
+ *   1. For each MountPoint with a `target` that's a require path (e.g.
+ *      './routes/users'), resolve it to an actual file. All routes in that
+ *      file get the prefix prepended.
+ *   2. For each MountPoint with a `target` that's a variable name, we can't
+ *      resolve it without full module graph analysis — skip it (best-effort).
+ *   3. Never double-apply a prefix: if a route's path already starts with
+ *      the prefix, leave it as-is.
+ *   4. If a route file is mounted at MULTIPLE prefixes (rare), duplicate the
+ *      route with each prefix.
+ *
+ * This is a heuristic — it won't catch every real-world mount pattern, but
+ * it fixes the most common case (`app.use('/api/v1', require('./routes/x'))`)
+ * which was producing 100% false positives in v0.1.0.
+ */
+export function applyMountPrefixes(
+  routes: Route[],
+  mountPoints: MountPoint[],
+  allFiles: string[],
+): Route[] {
+  if (mountPoints.length === 0) return routes;
+
+  // Build a map: filePath → list of prefixes to apply.
+  // Only mount points with a require-path target are resolvable.
+  const fileToPrefixes = new Map<string, string[]>();
+
+  for (const mp of mountPoints) {
+    if (!mp.target) continue;
+    // Skip variable-name targets — we can't resolve them without module graph.
+    if (!mp.target.startsWith('.')) continue;
+
+    const mountFileDir = path.dirname(mp.file);
+    const resolvedFile = resolveRequirePath(mp.target, mountFileDir, allFiles);
+    if (!resolvedFile) continue;
+
+    // Normalize the resolved file path to match the route.file format
+    // (relative to the scanned directory, forward slashes).
+    const normalizedFile = resolvedFile.replace(/\\/g, '/');
+
+    const existing = fileToPrefixes.get(normalizedFile) ?? [];
+    if (!existing.includes(mp.prefix)) {
+      existing.push(mp.prefix);
+    }
+    fileToPrefixes.set(normalizedFile, existing);
+  }
+
+  if (fileToPrefixes.size === 0) return routes;
+
+  const result: Route[] = [];
+  for (const route of routes) {
+    const prefixes = fileToPrefixes.get(route.file);
+    if (!prefixes || prefixes.length === 0) {
+      // No mount prefix applies — keep the route as-is.
+      result.push(route);
+      continue;
+    }
+
+    for (const prefix of prefixes) {
+      // Never double-apply: if the route path already starts with the prefix
+      // (after normalizing for trailing-slash differences), skip prepending.
+      const normalizedPrefix = prefix.endsWith('/')
+        ? prefix.slice(0, -1)
+        : prefix;
+      if (route.path.startsWith(normalizedPrefix + '/') || route.path === normalizedPrefix) {
+        result.push(route);
+        continue;
+      }
+
+      // Prepend the prefix.
+      const p = normalizedPrefix;
+      const r = route.path.startsWith('/') ? route.path : `/${route.path}`;
+      result.push({
+        ...route,
+        path: `${p}${r}`,
+      });
+    }
+  }
+
+  return result;
+}
+
 /**
  * Recursively scan a directory for Express.js route definitions.
  *
@@ -261,8 +548,11 @@ export async function parseRoutesFromCode(
  *   C. Walk each AST with @babel/traverse, extracting route definitions.
  *      For each route, run `detectAuthInRoute` against the file content +
  *      `authPatterns` to set `route.hasAuth`.
- *   D. Deduplicate by (method, path, file) — keep first occurrence.
- *   E. Sort by file (alphabetical) then line (ascending).
+ *   D. Detect `app.use('/prefix', router)` mount points in every file.
+ *   E. Apply mount prefixes to routes whose source file is mounted.
+ *   F. Deduplicate by (method, path, file) — keep first occurrence.
+ *      Dedup runs AFTER prefix application so prefixed routes dedup correctly.
+ *   G. Sort by file (alphabetical) then line (ascending).
  */
 export async function scanExpress(
   dir: string,
@@ -271,10 +561,11 @@ export async function scanExpress(
 ): Promise<Route[]> {
   const absDir = path.resolve(dir);
   const allRoutes: Route[] = [];
+  const allMountPoints: MountPoint[] = [];
 
-  let allFiles: string[];
+  let allAbsFiles: string[];
   try {
-    allFiles = await glob('**/*.{js,ts}', {
+    allAbsFiles = await glob('**/*.{js,ts}', {
       cwd: absDir,
       absolute: true,
       dot: false,
@@ -285,7 +576,12 @@ export async function scanExpress(
     return [];
   }
 
-  for (const absPath of allFiles) {
+  // Build the list of relative file paths (for mount prefix resolution).
+  const allRelFiles = allAbsFiles
+    .filter((abs) => !shouldExcludeFile(abs, ignore))
+    .map((abs) => path.relative(absDir, abs).replace(/\\/g, '/'));
+
+  for (const absPath of allAbsFiles) {
     if (shouldExcludeFile(absPath, ignore)) continue;
 
     let content: string;
@@ -296,12 +592,21 @@ export async function scanExpress(
       continue;
     }
 
-    const relPath = path.relative(absDir, absPath);
+    const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
+
+    // Extract routes from this file.
     const routes = await parseRoutesFromCode(content, relPath, authPatterns);
     allRoutes.push(...routes);
+
+    // Detect mount points in this file (app.use('/prefix', require(...))).
+    const mountPoints = detectMountPoints(content, relPath);
+    allMountPoints.push(...mountPoints);
   }
 
-  const deduped = dedupRoutes(allRoutes);
+  // Apply mount prefixes to routes whose source file is mounted.
+  const prefixedRoutes = applyMountPrefixes(allRoutes, allMountPoints, allRelFiles);
+
+  const deduped = dedupRoutes(prefixedRoutes);
 
   deduped.sort((a, b) => {
     if (a.file !== b.file) return a.file < b.file ? -1 : 1;

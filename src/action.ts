@@ -27,6 +27,7 @@ import * as path from 'path';
 import { logger } from './utils/logger';
 import { scanExpress } from './scanners/express';
 import { scanFastAPI } from './scanners/fastapi';
+import { scanDjango } from './scanners/django';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
 import { runFormatter } from './formatters/index';
@@ -198,10 +199,15 @@ async function runAction(): Promise<void> {
       `Found ${scannedRoutes.length} FastAPI routes in ${config.dir}`,
     );
   } else if (framework === 'django') {
-    logger.warn(
-      'Django scanner not yet implemented — see issue #3. Use framework: express|fastapi for now.',
+    logger.info('Running Django route scanner...');
+    scannedRoutes = await scanDjango(
+      config.dir!,
+      config.ignore!,
+      config.authPatterns!,
     );
-    process.exit(0);
+    logger.success(
+      `Found ${scannedRoutes.length} Django routes in ${config.dir}`,
+    );
   }
 
   // STEP 2 — Compare against spec (if provided)

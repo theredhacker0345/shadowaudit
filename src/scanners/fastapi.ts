@@ -1,7 +1,7 @@
 import { readFile } from 'fs/promises';
 import globCb, { GlobOptions } from 'glob';
 import * as path from 'path';
-import { Route } from '../types';
+import { Route, MountPoint } from '../types';
 import { logger } from '../utils/logger';
 
 // glob v8 exposes a callback-style API; promisify it manually so we get a
@@ -219,6 +219,61 @@ function shouldExcludeFile(absPath: string, ignore: string[]): boolean {
 }
 
 /**
+ * Matches `app.include_router(router, prefix='/api/v1')` calls.
+ *
+ * Capture groups:
+ *   1 — router variable name
+ *   2 — prefix string (single or double quoted)
+ *
+ *   app.include_router(router, prefix='/api/v1')  →  ('router', '/api/v1')
+ *   app.include_router(user_router, prefix="/api") →  ('user_router', '/api')
+ */
+const INCLUDE_ROUTER_REGEX =
+  /\bapp\.include_router\s*\(\s*(\w+)\s*,\s*prefix\s*=\s*['"](.*?)['"]/;
+
+/**
+ * Detects `app.include_router(router, prefix='/api/v1')` mount points in a
+ * FastAPI source file.
+ *
+ * Returns MountPoint[] — same structure as Express mount points — so the
+ * same `applyMountPrefixes` heuristic from the Express scanner could be
+ * applied. However, FastAPI routers are typically defined in the SAME file
+ * as the include_router call (or imported by name), so cross-file require-path
+ * resolution doesn't apply the same way it does for Express.
+ *
+ * For v0.2.0, mount points are detected and logged but prefix application is
+ * a known limitation — routes are scanned as-defined. Full reconciliation
+ * requires tracking `router = APIRouter()` variable assignments across files.
+ */
+export function detectFastAPIMountPoints(
+  fileContent: string,
+  filePath: string,
+): MountPoint[] {
+  const lines = fileContent.split('\n');
+  const mountPoints: MountPoint[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].match(INCLUDE_ROUTER_REGEX);
+    if (!match) continue;
+
+    const routerVar = match[1];
+    const prefix = match[2];
+
+    // Skip '/' — that's not a real prefix.
+    if (prefix === '/') continue;
+
+    mountPoints.push({
+      prefix,
+      file: filePath,
+      line: i + 1,
+      target: routerVar,
+    });
+  }
+
+  return mountPoints;
+}
+
+/**
  * Recursively scan a directory for FastAPI route definitions.
  *
  * Pipeline:
@@ -228,13 +283,16 @@ function shouldExcludeFile(absPath: string, ignore: string[]): boolean {
  *      decorator patterns.
  *   C. For each route, scan the decorator line + 10 lines below for auth
  *      patterns (Depends(), Security(), etc.).
- *   D. Deduplicate by (method, path, file) — keep first occurrence.
- *   E. Sort by file (alphabetical) then line (ascending).
+ *   D. Detect `app.include_router(router, prefix='/api')` mount points.
+ *      (Mount prefix application is a known limitation for v0.2.0 — see note
+ *      in detectFastAPIMountPoints.)
+ *   E. Deduplicate by (method, path, file) — keep first occurrence.
+ *   F. Sort by file (alphabetical) then line (ascending).
  *
  * KNOWN LIMITATION: `router = APIRouter(prefix='/api/v1')` and
- * `app.include_router(router, prefix='/api')` prefixes are NOT reconciled
- * — routes are scanned as-defined. See issue #1 (mount-prefix
- * reconciliation) for the planned fix.
+ * `app.include_router(router, prefix='/api')` prefixes are detected but NOT
+ * applied to routes. Full reconciliation requires tracking APIRouter variable
+ * assignments across files, which is planned for v0.3.0.
  */
 export async function scanFastAPI(
   dir: string,
@@ -243,6 +301,7 @@ export async function scanFastAPI(
 ): Promise<Route[]> {
   const absDir = path.resolve(dir);
   const allRoutes: Route[] = [];
+  const allMountPoints: MountPoint[] = [];
 
   let allFiles: string[];
   try {
@@ -268,9 +327,21 @@ export async function scanFastAPI(
       continue;
     }
 
-    const relPath = path.relative(absDir, absPath);
+    const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
     const routes = await parseRoutesFromPython(content, relPath, authPatterns);
     allRoutes.push(...routes);
+
+    // Detect include_router mount points (for future prefix application).
+    const mountPoints = detectFastAPIMountPoints(content, relPath);
+    allMountPoints.push(...mountPoints);
+  }
+
+  // Log detected mount points for debugging (prefix application is a known
+  // limitation for v0.2.0).
+  if (allMountPoints.length > 0) {
+    logger.info(
+      `Detected ${allMountPoints.length} FastAPI include_router mount point(s) — prefix application is a known limitation (see issue #1)`,
+    );
   }
 
   const deduped = dedupRoutes(allRoutes);

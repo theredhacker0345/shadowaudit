@@ -1,4 +1,10 @@
 import { ComparisonResult, Finding } from '../types';
+// Read version dynamically from package.json so formatters stay in sync
+// with the published version. resolveJsonModule is enabled in tsconfig.json.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+import { version } from '../../package.json';
+
+const TOOL_VERSION: string = version;
 
 /**
  * Maps a Finding to the JSON output shape used by the `--format json` output.
@@ -33,7 +39,7 @@ export function formatJson(result: ComparisonResult): string {
   const payload = {
     scanMeta: {
       tool: 'shadowaudit',
-      version: '0.1.0',
+      version: TOOL_VERSION,
       timestamp: new Date().toISOString(),
       stats: result.stats,
     },
