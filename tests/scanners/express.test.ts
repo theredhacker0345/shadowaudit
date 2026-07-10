@@ -166,4 +166,102 @@ app.use('/', globalMiddleware)
     expect(result).toHaveLength(1);
     expect(result[0].path).toBe('/api/v1/users');
   });
+
+  // ─── v0.3.0: object-name filtering tests ──────────────────────────────
+
+  it('does NOT detect config.get() calls as routes (object-name filtering)', async () => {
+    const code = `
+const config = require('./config')
+const app = express()
+
+app.get('/health', handler)
+config.get('paths')
+config.get('caching:admin:maxAge')
+config.get('env')
+`;
+    const routes = await parseRoutesFromCode(code, 'app.js');
+
+    // Only app.get('/health') should be detected — the config.get() calls
+    // should be filtered out by object-name filtering.
+    expect(routes).toHaveLength(1);
+    expect(routes[0].method).toBe('GET');
+    expect(routes[0].path).toBe('/health');
+  });
+
+  it('does NOT detect settings.get() or store.get() calls as routes', async () => {
+    const code = `
+const app = express()
+const settings = require('./settings')
+const store = require('./store')
+
+app.get('/api/users', handler)
+settings.get('env')
+store.get('database')
+`;
+    const routes = await parseRoutesFromCode(code, 'app.js');
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].path).toBe('/api/users');
+  });
+
+  // ─── v0.3.0: AST-based auth detection tests ──────────────────────────
+
+  it('detects custom authAdminApi middleware via AST (Ghost CMS pattern)', async () => {
+    const code = `
+const mw = require('./middleware')
+
+router.get('/posts', mw.authAdminApi, http(api.posts.browse))
+router.post('/db/backup',
+    mw.authAdminApi,
+    http(api.db.backupContent)
+)
+`;
+    const routes = await parseRoutesFromCode(code, 'routes.js');
+
+    expect(routes).toHaveLength(2);
+    expect(routes[0].path).toBe('/posts');
+    expect(routes[0].hasAuth).toBe(true);
+    expect(routes[1].path).toBe('/db/backup');
+    expect(routes[1].hasAuth).toBe(true);
+  });
+
+  it('detects auth via MemberExpression (mw.authenticatePublic)', async () => {
+    const code = `
+router.get('/posts', mw.authenticatePublic, handler)
+`;
+    const routes = await parseRoutesFromCode(code, 'routes.js');
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].hasAuth).toBe(true);
+  });
+
+  it('detects auth via CallExpression (auth())', async () => {
+    const code = `
+router.get('/secure', auth(), handler)
+`;
+    const routes = await parseRoutesFromCode(code, 'routes.js');
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].hasAuth).toBe(true);
+  });
+
+  it('detects auth via ArrayExpression ([verifyToken, rateLimiter])', async () => {
+    const code = `
+router.get('/secure', [verifyToken, rateLimiter], handler)
+`;
+    const routes = await parseRoutesFromCode(code, 'routes.js');
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].hasAuth).toBe(true);
+  });
+
+  it('does NOT false-positive on non-auth middleware (cors, rateLimit)', async () => {
+    const code = `
+router.get('/public', cors(), rateLimit, handler)
+`;
+    const routes = await parseRoutesFromCode(code, 'routes.js');
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].hasAuth).toBe(false);
+  });
 });

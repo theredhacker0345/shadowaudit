@@ -7,7 +7,7 @@ import type { NodePath } from '@babel/traverse';
 import type { CallExpression, File, Node } from '@babel/types';
 import { Route, MountPoint } from '../types';
 import { logger } from '../utils/logger';
-import { detectAuthInRoute } from './auth';
+import { detectAuthInRoute, detectAuthFromCallArgs } from './auth';
 
 // @babel/traverse ships with __esModule:true and exports.default = traverse,
 // so `import traverse from '@babel/traverse'` resolves correctly under
@@ -61,6 +61,33 @@ interface StringLitNode {
   value: string;
 }
 
+/**
+ * Object names that are recognized as Express app/router instances.
+ * Used by `isMemberCall()` to filter out false positives like
+ * `config.get('key')` or `settings.get('env')` — these are NOT Express
+ * route definitions.
+ *
+ * v0.3.0: Added object-name filtering to eliminate config.get() false
+ * positives found during the Ghost CMS VDP test (11 false positives).
+ */
+const EXPRESS_OBJECT_NAMES = new Set<string>([
+  'app',
+  'router',
+  'api',
+  'server',
+  'express',
+]);
+
+/**
+ * Checks if a Babel node is an Identifier whose name is a recognized Express
+ * object name. Used to filter out `config.get()`, `settings.get()`, etc.
+ */
+function isExpressObject(node: Node | undefined | null): boolean {
+  if (!node || node.type !== 'Identifier') return false;
+  const name = (node as unknown as { name: string }).name;
+  return EXPRESS_OBJECT_NAMES.has(name);
+}
+
 function isMemberCall(node: Node | undefined | null): node is CallExpression & {
   callee: MemberWithIdentProp;
 } {
@@ -70,7 +97,25 @@ function isMemberCall(node: Node | undefined | null): node is CallExpression & {
   const prop = (callee as unknown as { property: Node | null }).property;
   if (!prop || prop.type !== 'Identifier') return false;
   const computed = (callee as unknown as { computed: boolean }).computed;
-  return !computed && HTTP_METHODS.has(prop.name);
+  if (computed || !HTTP_METHODS.has(prop.name)) return false;
+
+  // v0.3.0: Object-name filtering — only match route calls on recognized
+  // Express objects (app, router, api, server) OR on chained CallExpressions
+  // (e.g. `router.route('/x').get(handler)` — the .get() is called on the
+  // result of .route(), which is a CallExpression, not an Identifier).
+  // This prevents false positives like `config.get('paths')` while still
+  // supporting method chaining.
+  const obj = (callee as unknown as { object: Node | null }).object;
+  if (!obj) return false;
+
+  // If the object is a recognized Express object name, accept it.
+  if (isExpressObject(obj)) return true;
+
+  // If the object is a CallExpression (method chaining like .route().get()),
+  // accept it — the chain anchor was already validated by isRouteCall().
+  if (obj.type === 'CallExpression') return true;
+
+  return false;
 }
 
 function isRouteCall(node: Node | undefined | null): node is CallExpression & {
@@ -139,17 +184,27 @@ function extractRoutes(
       const firstArg = node.arguments[0] as Node | undefined;
       const line: number = node.loc?.start.line ?? 0;
 
+      // v0.3.0: AST-based auth detection — check the route's middleware
+      // arguments directly. This catches custom auth names like `authAdminApi`
+      // that the string-based pattern matching would miss.
+      const hasAuthFromAST = detectAuthFromCallArgs(node.arguments as unknown[]);
+
       // PATTERN 1+2 — direct method call with StringLiteral path:
       //   app.get('/path', handler)
       //   router.post('/path', handler)
       if (firstArg && firstArg.type === 'StringLiteral') {
         const routePath = (firstArg as unknown as StringLitNode).value;
+        // Use AST detection first; fall back to string-based window scan
+        // for auth declared in surrounding scope (imports, helpers).
+        const hasAuth =
+          hasAuthFromAST ||
+          detectAuthInRoute(fileContent, line, routePath, authPatterns);
         routes.push({
           method: methodName.toUpperCase(),
           path: routePath,
           file: filename,
           line,
-          hasAuth: detectAuthInRoute(fileContent, line, routePath, authPatterns),
+          hasAuth,
         });
         return;
       }
@@ -160,12 +215,15 @@ function extractRoutes(
       if (CHAIN_METHODS.has(methodName)) {
         const routePath = findRoutePathInChain(node);
         if (routePath !== null) {
+          const hasAuth =
+            hasAuthFromAST ||
+            detectAuthInRoute(fileContent, line, routePath, authPatterns);
           routes.push({
             method: methodName.toUpperCase(),
             path: routePath,
             file: filename,
             line,
-            hasAuth: detectAuthInRoute(fileContent, line, routePath, authPatterns),
+            hasAuth,
           });
         }
       }

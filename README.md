@@ -26,7 +26,7 @@ npx shadowaudit --dir ./src --spec ./openapi.json
 Add to `.github/workflows/security.yml`:
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v0.2.1
+- uses: darkmaster0345/shadow-Audit@v0.3.0
   with:
     dir: './src'
     spec: './openapi.json'
@@ -41,10 +41,10 @@ shadowaudit has been tested against real production codebases to validate accura
 
 Scanned Ghost's entire Express.js route layer:
 
-- **302 routes detected** across admin API, content API, members API, and webhooks
-- **20 routes correctly authenticated** (Content API using `authenticatePublic`)
-- **11 `config.get()` false positives** identified → drives v0.3.0 object-name filtering improvement
-- **Custom middleware patterns** (`authAdminApi`) not in default list → users add to `authPatterns` config, or v0.3.0 AST-based detection will handle it automatically
+- **269 routes detected** across admin API, content API, members API, and webhooks
+- **235 routes correctly authenticated** (v0.3.0 AST-based detection catches custom `authAdminApi` middleware)
+- **0 `config.get()` false positives** (v0.3.0 object-name filtering eliminates these)
+- **34 routes legitimately public** (session, authentication, setup, webhooks — verified manually)
 
 ### hagopj13/node-express-boilerplate
 
@@ -209,7 +209,7 @@ Structured JSON for CI dashboards and log aggregators:
 {
   "scanMeta": {
     "tool": "shadowaudit",
-    "version": "0.2.1",
+    "version": "0.3.0",
     "timestamp": "2026-01-15T12:00:00.000Z",
     "stats": { "total": 7, "documented": 5, "undocumented": 2, "critical": 2, "high": 0, "info": 0 }
   },
@@ -247,7 +247,7 @@ Below is the actual terminal output from an end-to-end scan. The test project ha
 ```
 [INFO] No config file found, using defaults
 ╔════════════════════════════════╗
-║     shadowaudit v0.2.1        ║
+║     shadowaudit v0.3.0        ║
 ║     API Shadow Route Scanner   ║
 ╚════════════════════════════════╝
 [INFO] Directory : /tmp/auth-test

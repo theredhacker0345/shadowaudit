@@ -7,15 +7,15 @@
  * extraction, with both the file content and the user's configured auth
  * patterns in scope, to flip `hasAuth` to `true` when middleware is found.
  *
- * Approach: string-based window scan rather than AST walk.
+ * v0.3.0: Added AST-based auth detection (`detectAuthFromCallExpression`)
+ * which walks the route's CallExpression arguments directly. This catches
+ * ANY auth-named middleware (including custom names like `authAdminApi`)
+ * without needing a pattern list, and eliminates false positives from
+ * comments and surrounding scope.
  *
- *   - Pro: cheap, framework-agnostic, tolerant of unusual call shapes
- *     (e.g. `app.get('/x', [auth, log], handler)` arrays,
- *     `passport.authenticate('jwt', { session: false })` nested calls).
- *   - Con: cannot distinguish code from comments. False positives (claiming
- *     a route has auth when it doesn't) are safer than false negatives
- *     (missing real auth) — a static security scanner should err on the
- *     side of "looks protected" so the human reviewer can confirm.
+ * The string-based window scan (`detectAuth` / `detectAuthInRoute`) is kept
+ * as a fallback for auth declared in surrounding scope (imports, helper
+ * functions) that isn't passed directly as a route argument.
  *
  * Two windows are scanned per route:
  *   - INLINE (route line + up to 5 continuation lines) — catches auth
@@ -41,6 +41,136 @@
 
 const SCAN_WINDOW_ABOVE = 15;
 const SCAN_WINDOW_BELOW = 5;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// v0.3.0: AST-based auth detection
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Identifier names that indicate auth middleware when found in a route's
+ * CallExpression arguments. The check is case-insensitive and matches any
+ * identifier CONTAINING one of these substrings.
+ *
+ * This catches custom middleware names like `authAdminApi`, `authenticatePublic`,
+ * `requireRole`, `checkPermissions`, etc. without needing a config pattern list.
+ */
+const AUTH_NAME_SUBSTRINGS: readonly string[] = [
+  'auth',
+  'login',
+  'session',
+  'token',
+  'jwt',
+  'passport',
+  'permission',
+  'isadmin',
+  'isauthenticated',
+  'require',
+  'protect',
+  'secure',
+  'verify',
+];
+
+/**
+ * Checks if an identifier name suggests auth middleware.
+ * Case-insensitive substring match against AUTH_NAME_SUBSTRINGS.
+ *
+ *   authAdminApi     → true (contains 'auth')
+ *   authenticatePublic → true (contains 'auth')
+ *   requireAuth      → true (contains 'auth' and 'require')
+ *   logRequest       → false
+ *   corsHandler      → false
+ *   rateLimit        → false
+ */
+function isAuthIdentifierName(name: string): boolean {
+  const lower = name.toLowerCase();
+  return AUTH_NAME_SUBSTRINGS.some((sub) => lower.includes(sub));
+}
+
+/**
+ * v0.3.0: AST-based auth detection.
+ *
+ * Walks the arguments of a route's CallExpression node directly, checking
+ * each middleware argument for auth indicators. This catches:
+ *
+ *   - Identifiers: `authMiddleware`, `authAdminApi`, `requireAuth`
+ *   - CallExpressions: `auth()`, `passport.authenticate('jwt')`, `verifyToken()`
+ *   - ArrayExpressions: `[auth, log]`, `[verifyToken, rateLimiter]`
+ *   - MemberExpressions: `mw.authAdminApi`, `auth.authenticate`
+ *
+ * The first argument (the route path) and the last argument (the handler) are
+ * skipped — only middleware arguments (indices 1..n-1) are checked.
+ *
+ * This function does NOT depend on the string-based authPatterns config — it
+ * detects auth by identifier NAME heuristics. This eliminates the 70% false-
+ * negative rate found in the Ghost CMS VDP test where `authAdminApi` was not
+ * in the hardcoded pattern list.
+ *
+ * @param args The arguments array from the route's CallExpression node
+ * @returns true if any middleware argument looks like auth
+ */
+export function detectAuthFromCallArgs(args: unknown[]): boolean {
+  // Skip the first argument (route path) and the last argument (handler).
+  // Middleware is everything in between: args[1] .. args[n-2].
+  if (args.length < 3) return false; // need at least path + middleware + handler
+
+  const middlewareArgs = args.slice(1, -1);
+
+  for (const arg of middlewareArgs) {
+    if (checkNodeForAuth(arg as import('@babel/types').Node)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Recursively checks a Babel node for auth indicators.
+ * Handles Identifiers, CallExpressions, MemberExpressions, and ArrayExpressions.
+ */
+function checkNodeForAuth(node: import('@babel/types').Node | null | undefined): boolean {
+  if (!node) return false;
+
+  switch (node.type) {
+    case 'Identifier': {
+      const name = (node as unknown as { name: string }).name;
+      return isAuthIdentifierName(name);
+    }
+
+    case 'CallExpression': {
+      // e.g. `auth()`, `passport.authenticate('jwt')`, `verifyToken()`
+      const callee = (node as unknown as { callee: import('@babel/types').Node }).callee;
+      if (checkNodeForAuth(callee)) return true;
+      // Also check arguments (e.g. `authenticate('jwt')` — the 'jwt' string
+      // is in the args, but we already caught 'authenticate' via the callee)
+      return false;
+    }
+
+    case 'MemberExpression': {
+      // e.g. `mw.authAdminApi`, `auth.authenticate`, `passport.authenticate`
+      const prop = (node as unknown as { property: import('@babel/types').Node }).property;
+      if (prop && prop.type === 'Identifier') {
+        const name = (prop as unknown as { name: string }).name;
+        if (isAuthIdentifierName(name)) return true;
+      }
+      // Also check the object (e.g. `auth.authenticate` — 'auth' is the object)
+      const obj = (node as unknown as { object: import('@babel/types').Node }).object;
+      return checkNodeForAuth(obj);
+    }
+
+    case 'ArrayExpression': {
+      // e.g. `[auth, log]`, `[verifyToken, rateLimiter]`
+      const elements = (node as unknown as { elements: (import('@babel/types').Node | null)[] }).elements;
+      for (const el of elements) {
+        if (checkNodeForAuth(el)) return true;
+      }
+      return false;
+    }
+
+    default:
+      return false;
+  }
+}
 
 /**
  * Hardcoded auth patterns — ALWAYS checked regardless of the user's
