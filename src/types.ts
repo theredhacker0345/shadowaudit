@@ -30,3 +30,8 @@ export interface Config {
   authPatterns?: string[];          // custom auth middleware names
   ignore?: string[];                // paths to ignore
 }
+
+export interface DocumentedRoute {
+  method: string;   // uppercase: 'GET', 'POST', etc.
+  path: string;     // exactly as written in spec: '/api/users/{id}'
+}
