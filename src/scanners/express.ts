@@ -7,6 +7,7 @@ import type { NodePath } from '@babel/traverse';
 import type { CallExpression, File, Node } from '@babel/types';
 import { Route } from '../types';
 import { logger } from '../utils/logger';
+import { detectAuthInRoute } from './auth';
 
 // @babel/traverse ships with __esModule:true and exports.default = traverse,
 // so `import traverse from '@babel/traverse'` resolves correctly under
@@ -121,7 +122,12 @@ function findRoutePathInChain(node: CallExpression): string | null {
   return null;
 }
 
-function extractRoutes(ast: File, filename: string): Route[] {
+function extractRoutes(
+  ast: File,
+  filename: string,
+  fileContent: string,
+  authPatterns: string[],
+): Route[] {
   const routes: Route[] = [];
 
   traverse(ast, {
@@ -137,12 +143,13 @@ function extractRoutes(ast: File, filename: string): Route[] {
       //   app.get('/path', handler)
       //   router.post('/path', handler)
       if (firstArg && firstArg.type === 'StringLiteral') {
+        const routePath = (firstArg as unknown as StringLitNode).value;
         routes.push({
           method: methodName.toUpperCase(),
-          path: (firstArg as unknown as StringLitNode).value,
+          path: routePath,
           file: filename,
           line,
-          hasAuth: false,
+          hasAuth: detectAuthInRoute(fileContent, line, routePath, authPatterns),
         });
         return;
       }
@@ -158,7 +165,7 @@ function extractRoutes(ast: File, filename: string): Route[] {
             path: routePath,
             file: filename,
             line,
-            hasAuth: false,
+            hasAuth: detectAuthInRoute(fileContent, line, routePath, authPatterns),
           });
         }
       }
@@ -212,10 +219,14 @@ function shouldExcludeFile(absPath: string, ignore: string[]): boolean {
  * Performs steps B (AST parsing) and C (route detection) only — no file
  * discovery, no deduplication, no sorting. Exposed for unit testing so AST
  * behavior can be verified without writing fixtures to disk.
+ *
+ * `code` is also fed to `detectAuthInRoute` as the `fileContent` argument
+ * so auth detection can scan the surrounding scope of each route.
  */
 export async function parseRoutesFromCode(
   code: string,
   filename: string,
+  authPatterns: string[] = [],
 ): Promise<Route[]> {
   let ast: File;
   try {
@@ -236,7 +247,7 @@ export async function parseRoutesFromCode(
     return [];
   }
 
-  return extractRoutes(ast, filename);
+  return extractRoutes(ast, filename, code, authPatterns);
 }
 
 /**
@@ -248,12 +259,15 @@ export async function parseRoutesFromCode(
  *   B. Parse each file with @babel/parser (errorRecovery enabled so one bad
  *      file doesn't crash the scan).
  *   C. Walk each AST with @babel/traverse, extracting route definitions.
+ *      For each route, run `detectAuthInRoute` against the file content +
+ *      `authPatterns` to set `route.hasAuth`.
  *   D. Deduplicate by (method, path, file) — keep first occurrence.
  *   E. Sort by file (alphabetical) then line (ascending).
  */
 export async function scanExpress(
   dir: string,
   ignore: string[],
+  authPatterns: string[] = [],
 ): Promise<Route[]> {
   const absDir = path.resolve(dir);
   const allRoutes: Route[] = [];
@@ -283,7 +297,7 @@ export async function scanExpress(
     }
 
     const relPath = path.relative(absDir, absPath);
-    const routes = await parseRoutesFromCode(content, relPath);
+    const routes = await parseRoutesFromCode(content, relPath, authPatterns);
     allRoutes.push(...routes);
   }
 

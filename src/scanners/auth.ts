@@ -1,0 +1,256 @@
+/**
+ * Auth middleware detector.
+ *
+ * The Express scanner (prompt 3) records each route's `hasAuth` as `false`
+ * because detecting auth at AST time would have coupled the scanner to the
+ * config-provided `authPatterns` list. This module is invoked AFTER route
+ * extraction, with both the file content and the user's configured auth
+ * patterns in scope, to flip `hasAuth` to `true` when middleware is found.
+ *
+ * Approach: string-based window scan rather than AST walk.
+ *
+ *   - Pro: cheap, framework-agnostic, tolerant of unusual call shapes
+ *     (e.g. `app.get('/x', [auth, log], handler)` arrays,
+ *     `passport.authenticate('jwt', { session: false })` nested calls).
+ *   - Con: cannot distinguish code from comments. False positives (claiming
+ *     a route has auth when it doesn't) are safer than false negatives
+ *     (missing real auth) — a static security scanner should err on the
+ *     side of "looks protected" so the human reviewer can confirm.
+ *
+ * Two windows are scanned per route:
+ *   - INLINE (route line + up to 5 continuation lines) — catches auth
+ *     passed directly as middleware to THIS route:
+ *       router.get('/admin', authMiddleware, handler)
+ *       router.get('/profile',
+ *         passport.authenticate('jwt', { session: false }),
+ *         getProfile)
+ *   - SURROUNDING SCOPE (15 lines above, 5 below) — catches auth declared
+ *     in the file's surrounding scope: imports (`const authenticate =
+ *     require('./auth')`), helper functions (`function verifyRequest(req) {
+ *     jwt.verify(...) }`), or top-level middleware mounts
+ *     (`app.use(authenticate)`).
+ *
+ *     IMPORTANT: lines that are themselves route declarations
+ *     (`router.X('/...')` / `app.X('/...')`) are STRIPPED from the
+ *     surrounding-scope window before pattern matching. Otherwise auth
+ *     middleware used by sibling routes would leak into this route's
+ *     window and produce false positives — e.g. a public `/health`
+ *     route declared 5 lines below `/api/users` (which has `authenticate`)
+ *     would wrongly report `hasAuth: true`.
+ */
+
+const SCAN_WINDOW_ABOVE = 15;
+const SCAN_WINDOW_BELOW = 5;
+
+/**
+ * Hardcoded auth patterns — ALWAYS checked regardless of the user's
+ * `authPatterns` config. These are the most common auth middleware names
+ * across the Node/Express ecosystem, so even if the user hasn't configured
+ * anything, we still catch them.
+ */
+const HARDCODED_PATTERNS: readonly string[] = [
+  '.authenticate(',
+  '.authorize(',
+  'requireAuth',
+  'isAuthenticated',
+  'verifyToken',
+  'checkAuth',
+  'ensureLoggedIn',
+  'passport.authenticate',
+  'jwt.verify',
+  'bearerAuth',
+  'apiKeyAuth',
+  'basicAuth',
+];
+
+/**
+ * Matches lines that are themselves Express route declarations.
+ *
+ *   app.get('/x', ...)         → match
+ *   router.post('/y', ...)     → match
+ *   app.route('/z').get(...)   → match
+ *   const authenticate = ...   → NO match (this is what we want to keep)
+ *
+ * Used to strip sibling route lines from the surrounding-scope window so
+ * their auth middleware doesn't leak into the current route's auth check.
+ */
+const ROUTE_DECLARATION_REGEX =
+  /\b(?:app|router|server|api)\s*\.\s*(?:get|post|put|delete|patch|all|use|route)\s*\(/;
+
+function isRouteDeclarationLine(line: string): boolean {
+  return ROUTE_DECLARATION_REGEX.test(line);
+}
+
+/**
+ * Build the surrounding-scope window text for a route, with sibling route
+ * declaration lines AND their continuation/middleware-argument lines
+ * stripped out.
+ *
+ * The scanner walks the window line by line, tracking paren depth. When a
+ * line opens a route declaration (`router.get(`/`app.post(`/etc.), the
+ * scanner enters "inside-route-call" mode and skips every line until the
+ * closing paren of that call is reached. This prevents auth middleware
+ * passed to SIBLING routes from leaking into the current route's auth
+ * check:
+ *
+ *   router.get('/api/users',      ← opens route call, depth=1
+ *     authenticate,               ← INSIDE — skipped (would otherwise match)
+ *     getUsers
+ *   )                             ← closes route call, depth=0
+ *   router.get('/api/debug/reset', resetEverything)  ← THIS route's line
+ *
+ * Without this, the `authenticate` on line 2 of the sibling route would
+ * be picked up by the window scan and `/api/debug/reset` would wrongly
+ * report `hasAuth: true`.
+ *
+ * The route's OWN line (and its continuation lines) are NOT in this
+ * window — they're handled separately by the inline check.
+ *
+ * Note: `routeLine` is 1-indexed (matches Babel's `loc.start.line`).
+ */
+function buildScopeWindowText(
+  lines: string[],
+  routeLine: number,
+): string {
+  const aboveStart = Math.max(0, routeLine - SCAN_WINDOW_ABOVE);
+  const belowEnd = Math.min(lines.length - 1, routeLine + SCAN_WINDOW_BELOW);
+  const kept: string[] = [];
+  let parenDepth = 0;
+  let insideRouteCall = false;
+
+  for (let i = aboveStart; i <= belowEnd; i++) {
+    const line = lines[i] ?? '';
+
+    if (insideRouteCall) {
+      // We're inside a sibling route's argument list — count parens to find
+      // the end of the call, but don't emit any of these lines.
+      for (const ch of line) {
+        if (ch === '(') parenDepth++;
+        else if (ch === ')') {
+          parenDepth--;
+          if (parenDepth === 0) {
+            insideRouteCall = false;
+            break;
+          }
+        }
+      }
+      continue;
+    }
+
+    // Not currently inside a route call. Check if THIS line opens one.
+    if (isRouteDeclarationLine(line)) {
+      // Count parens on this line to see if the call closes on the same
+      // line or continues onto subsequent lines.
+      let opens = 0;
+      let closes = 0;
+      for (const ch of line) {
+        if (ch === '(') opens++;
+        else if (ch === ')') closes++;
+      }
+      parenDepth = opens - closes;
+      if (parenDepth > 0) {
+        insideRouteCall = true;
+      }
+      // Either way, skip this line (it's a route declaration).
+      continue;
+    }
+
+    kept.push(line);
+  }
+
+  return kept.join('\n');
+}
+
+function matchesAnyPattern(
+  text: string,
+  authPatterns: string[],
+): boolean {
+  // User-configured patterns first (cheap, often fewer than hardcoded).
+  for (const p of authPatterns) {
+    if (p && text.includes(p)) return true;
+  }
+  // Then hardcoded patterns.
+  for (const p of HARDCODED_PATTERNS) {
+    if (text.includes(p)) return true;
+  }
+  return false;
+}
+
+/**
+ * Window-scan auth detector (surrounding scope only, sibling route lines
+ * stripped).
+ *
+ * Looks at a ±15/+5 line window around `routeLine` for any auth pattern
+ * (user-configured OR hardcoded), excluding lines that are themselves
+ * route declarations. Returns `true` on the first match.
+ *
+ * Exported for direct testing — production code should call
+ * `detectAuthInRoute` instead, which adds inline-route-line detection
+ * on top of this window scan.
+ */
+export function detectAuth(
+  fileContent: string,
+  routeLine: number,
+  authPatterns: string[],
+): boolean {
+  const lines = fileContent.split('\n');
+  const windowText = buildScopeWindowText(lines, routeLine);
+  return matchesAnyPattern(windowText, authPatterns);
+}
+
+/**
+ * Primary auth detector. Combines two signals:
+ *
+ *   1. INLINE: the route's own line (and any continuation lines up to +5)
+ *      is checked first. This is where Express auth middleware actually
+ *      lives in idiomatic code:
+ *        router.get('/admin', authMiddleware, handler)
+ *        router.get('/secure', [verifyToken, rateLimiter], handler)
+ *        router.get('/profile',
+ *          passport.authenticate('jwt', { session: false }),
+ *          getProfile)
+ *
+ *   2. SURROUNDING SCOPE: if the inline check fails, fall back to a
+ *      ±15/+5 line window scan with sibling route declaration lines
+ *      stripped. Catches auth declared in the surrounding file scope
+ *      (imports, helper functions, top-level middleware mounts) without
+ *      leaking auth from sibling route declarations.
+ *
+ * The `routePath` parameter is currently unused but reserved for a future
+ * enhancement that walks the AST to verify the auth identifier on the
+ * route line actually belongs to THIS route (vs. a sibling on the same
+ * line). For now, we accept the false-positive risk in exchange for
+ * simpler, faster detection.
+ */
+export function detectAuthInRoute(
+  fileContent: string,
+  routeLine: number,
+  routePath: string,
+  authPatterns: string[],
+): boolean {
+  // Reserve the parameter for a future AST-verified enhancement; for now
+  // suppress the unused-parameter lint without disabling it project-wide.
+  void routePath;
+
+  const lines = fileContent.split('\n');
+
+  // INLINE — check the route line itself plus up to SCAN_WINDOW_BELOW
+  // continuation lines (catches multi-line middleware arrays).
+  const inlineEnd = Math.min(
+    lines.length - 1,
+    routeLine - 1 + SCAN_WINDOW_BELOW,
+  );
+  const inlineStart = Math.max(0, routeLine - 1);
+  const inlineText = lines.slice(inlineStart, inlineEnd + 1).join('\n');
+
+  if (matchesAnyPattern(inlineText, authPatterns)) {
+    return true;
+  }
+
+  // SURROUNDING SCOPE — fall back to the wider ±15/+5 window scan,
+  // with sibling route declaration lines stripped.
+  const windowText = buildScopeWindowText(lines, routeLine);
+  return matchesAnyPattern(windowText, authPatterns);
+}
+
+export default detectAuthInRoute;

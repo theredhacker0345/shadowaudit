@@ -50,10 +50,15 @@ async function main(): Promise<void> {
 
   if (framework === 'express' || framework === 'auto-detect') {
     logger.info('Running Express.js route scanner...');
-    scannedRoutes = await scanExpress(config.dir!, config.ignore!);
+    scannedRoutes = await scanExpress(
+      config.dir!,
+      config.ignore!,
+      config.authPatterns!,
+    );
     logger.success(`Found ${scannedRoutes.length} routes in ${config.dir}`);
     scannedRoutes.forEach((r) => {
-      logger.info(`  ${r.method} ${r.path} → ${r.file}:${r.line}`);
+      const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
+      logger.info(`  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`);
     });
   }
 
