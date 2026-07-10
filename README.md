@@ -33,6 +33,40 @@ Add to `.github/workflows/security.yml`:
     fail-on: 'critical'
 ```
 
+## Real-World Testing
+
+shadowaudit has been tested against real production codebases:
+
+### Ghost CMS (TryGhost/Ghost)
+
+Scanned Ghost's entire Express.js route layer (302 routes detected):
+
+| Metric | Count |
+|--------|-------|
+| Routes detected | 302 |
+| Real HTTP routes | 302 |
+| `config.get()` false positives | 11 |
+| Auth correctly detected | 20 (Content API) |
+| Auth missed (false negatives) | 213 (Admin API — custom middleware name) |
+| **Real vulnerabilities found** | **0** |
+
+**Result:** 0 real bugs. All 213 "no auth" findings were false positives — Ghost uses `mw.authAdminApi` (a custom middleware name) on every admin route, which shadowaudit didn't recognize. Users can fix this by adding `authAdminApi` to their `authPatterns` config. Full verification report: [`docs/ghost-cms-verification-report.md`](docs/ghost-cms-verification-report.md)
+
+### node-express-boilerplate (hagopj13)
+
+Scanned a production Express boilerplate (18 routes detected):
+
+| Metric | Count |
+|--------|-------|
+| Routes detected | 18 |
+| Auth correctly detected | 6 (user routes with `auth()`) |
+| Auth missed | 8 (auth routes using `auth()` — fixed in v0.2.1) |
+| Mount prefix not applied | Dynamic `forEach` mounting not yet supported |
+
+**Result:** v0.2.1's `auth(` pattern fix correctly detected auth on routes that v0.2.0 missed. The dynamic-mount-prefix limitation is tracked in the [v0.3.0 roadmap](ROADMAP.md).
+
+---
+
 ## The Problem
 
 Developers spin up quick test endpoints and forget to remove them. These **shadow APIs** bypass documentation, skip auth middleware, and get deployed to production silently — invisible to network scanners, invisible to your security team.
