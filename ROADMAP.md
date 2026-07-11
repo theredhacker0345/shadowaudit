@@ -1,236 +1,202 @@
-# shadowaudit v0.3.0 Roadmap
+# shadowaudit Roadmap
 
-This file tracks planned improvements for v0.3.0, based on real-world testing
-against production codebases (TryGhost/Ghost, hagopj13/node-express-boilerplate).
+**Current version:** v0.4.0 (105 tests, 4 frameworks, auto-spec generation)
+**Next planned:** v0.5.0
 
-## VDP test findings (TryGhost/Ghost)
+## What's shipped (v0.1.0 → v0.4.0)
 
-shadowaudit v0.2.1 was tested against Ghost CMS — a production Express.js
-publishing platform with a self-hosted vulnerability disclosure program
-(https://docs.ghost.org/security).
+| Version | Key features |
+|---------|-------------|
+| v0.1.0 | Express scanner, OpenAPI/Swagger parser, delta comparator, table/JSON/SARIF output |
+| v0.2.0 | Django support, Express mount prefix reconciliation, FastAPI include_router detection |
+| v0.2.1 | Comment stripping, expanded auth patterns |
+| v0.3.0 | Object-name filtering, AST-based auth detection (88% false positive reduction on Ghost CMS) |
+| v0.3.1 | FastAPI include_router prefix application, Django include() prefixes, Django cross-file auth |
+| v0.4.0 | Flask support, auto-spec generation (`--generate-spec`), npm download badge |
 
-**Scan results:** 302 real HTTP routes detected. After manual verification:
-- **0 real vulnerabilities found** — Ghost's admin API is properly secured
-  with `mw.authAdminApi` on every route
-- **11 false positives** from `config.get()` calls (object-name filtering gap)
-- **213 false negatives** where auth was applied but not detected (custom
-  middleware name `authAdminApi` not in hardcoded patterns)
-- **20 true positives** on Content API routes (correctly detected `authenticatePublic`)
-
-These findings directly shaped the v0.3.0 priorities below.
-
----
-
-## Priority 1 — Accuracy improvements (fix false positives/negatives)
-
-### 1. Object-name filtering for Express route detection
-
-**Problem:** shadowaudit matches ANY `.get('string')` MemberExpression, not just
-`app.get()` / `router.get()`. This produces false positives like:
-
-```
-GET paths → config.get('paths')           ← false positive
-GET caching:admin:maxAge → config.get()   ← false positive
-```
-
-**Found in:** Ghost CMS scan (11 false positives from `config.get()` calls
-in `app.js`, `middleware/*.js`, etc.)
-
-**Fix:** Only match route calls when the object name is a known Express object:
-`app`, `router`, `api`, `server`. Skip `config`, `settings`, `store`, etc.
-
-**Impact:** Eliminates 11 false positives on Ghost CMS scan (3.6% of findings).
-Prevents noise on any codebase using `.get()` for config/settings access.
-
-**File:** `src/scanners/express.ts` — `isMemberCall()` function
+### All issues closed
+- ✅ #1 — Mount prefix reconciliation (Express, FastAPI, Django all working)
+- ✅ #2 — FastAPI framework support
+- ✅ #3 — Django framework support
+- ✅ #4 — False positive rate on auth detection
+- ✅ #5 — Configuration documentation
 
 ---
 
-### 2. AST-based auth detection (replace string matching)
+## v0.5.0 — Planned
 
-**Problem:** Ghost CMS uses `mw.authAdminApi` as its auth middleware. shadowaudit
-doesn't recognize this because `authAdminApi` isn't in the hardcoded patterns.
-Result: 213 routes incorrectly reported as `[no auth]` — a 70% false-negative
-rate on the Ghost admin API.
+Focus: **Depth over breadth.** v0.4.0 added Flask (framework #4). v0.5.0 focuses on making existing scanners smarter and the tool more useful in CI/CD pipelines.
 
-**Found in:** Ghost CMS scan — every admin API route has `mw.authAdminApi` applied
-but shadowaudit reported them all as unauthenticated.
+### P1 — Accuracy
 
-**Fix:** Walk the route's CallExpression arguments directly via Babel AST.
-For each argument (the middleware between the path and the handler):
-- If it's an Identifier, check if its name contains "auth" (case-insensitive)
-- If it's a CallExpression (`auth()`, `passport.authenticate('jwt')`), check
-  the callee name
-- If it's an ArrayExpression (`[auth, log]`), recurse into elements
-- If it's a MemberExpression (`mw.authAdminApi`), check the property name
+#### 1. Django class-based view method detection
+**Problem:** Django `path()` doesn't bind to a single HTTP method. Currently all `path()` routes store method as `'GET'`. DRF ViewSets get all 6 methods, but regular class-based views don't.
 
-This catches ANY auth-named middleware without needing a pattern list, and
-eliminates false positives from comments and surrounding scope entirely.
+**Fix:** When a `path()` references `ViewClass.as_view()`, resolve the class definition in `views.py` and check which HTTP methods are defined (`def get`, `def post`, etc.). Generate one route per defined method.
 
-**Impact:** Eliminates 213 false negatives on Ghost CMS scan (70% of findings).
-Also eliminates the comment-stripping complexity (the AST doesn't include
-comments as code).
+**Impact:** Correct method detection on Django projects — currently all Django routes show as GET which makes spec comparison imprecise.
 
-**File:** `src/scanners/auth.ts` — new `detectAuthFromAST()` function
+**File:** `src/scanners/django.ts`
 
 ---
 
-### 3. Multi-line route declaration auth detection
+#### 2. FastAPI `@app.api_route()` multi-method decorator
+**Problem:** FastAPI's `@app.api_route('/path', methods=['GET', 'POST'])` is not detected because the regex only matches single-method decorators (`@app.get`, `@app.post`, etc.).
 
-**Problem:** Ghost uses multi-line route declarations:
+**Fix:** Extend the decorator regex to match `api_route` and extract the `methods` array argument. Generate one route per method.
+
+**Impact:** Catches multi-method routes that are currently invisible.
+
+**File:** `src/scanners/fastapi.ts`
+
+---
+
+#### 3. Dynamic route mounting support (Express)
+**Problem:** Some projects mount routers dynamically:
 ```js
-router.post('/db/backup',
-    mw.authAdminApi,
-    http(api.db.backupContent)
-);
-```
-
-The current string-based inline check scans the route line + 5 continuation
-lines, but the auth middleware is on the 2nd line. The check DOES scan this
-line, but the pattern matching fails because `authAdminApi` isn't recognized.
-
-**Found in:** Ghost CMS scan — `/db/backup`, `/members/upload`, `/settings/routes/yaml`,
-`/themes/upload` all use multi-line declarations with auth on continuation lines.
-
-**Fix:** Automatically solved by #2 (AST-based auth detection) — the AST walker
-sees all arguments to `router.post()` regardless of which line they're on.
-
-**File:** Solved by #2
-
----
-
-### 4. FastAPI `include_router` prefix application
-
-**Problem:** `app.include_router(router, prefix='/api/v1')` is detected but
-the prefix is NOT applied to routes. Routes show as `/users` instead of
-`/api/v1/users`.
-
-**Fix:** Track `router = APIRouter()` variable assignments across files. When
-`app.include_router(routerVar, prefix='/api')` is detected, find the file where
-`routerVar` is defined and prepend the prefix to all routes in that file.
-
-**Impact:** Eliminates false positives on FastAPI projects using include_router.
-
-**File:** `src/scanners/fastapi.ts` — new `applyIncludeRouterPrefixes()` function
-
----
-
-### 5. Django cross-file auth detection
-
-**Problem:** Auth declared in `views.py` is not detected when scanning `urls.py`.
-The `@login_required` decorator and `permission_classes = [IsAuthenticated]`
-are in the view file, not the URLconf.
-
-**Fix:** When scanning `urls.py`, resolve view references (`views.UserList` →
-`apps/users/views.py`) and read the corresponding view file to check for auth
-decorators and permission classes on the view class/function.
-
-**Impact:** Eliminates false positives on Django projects with separate views files.
-
-**File:** `src/scanners/django.ts` — new `detectAuthFromViewFile()` function
-
----
-
-## Priority 2 — New features
-
-### 6. Dynamic route mounting support
-
-**Problem:** `hagopj13/node-express-boilerplate` uses dynamic mounting:
-```js
-const defaultRoutes = [
+const routes = [
   { path: '/auth', route: authRoute },
   { path: '/users', route: userRoute },
 ];
-defaultRoutes.forEach((route) => {
+routes.forEach((route) => {
   router.use(route.path, route.route);
 });
 ```
 
-shadowaudit can't resolve this because the mount prefix is a variable
-(`route.path`), not a string literal.
+shadowaudit can't resolve `route.path` because it's a variable, not a string literal.
 
-**Fix:** Detect array-of-objects patterns like `[{ path: '/x', route: routerX }]`
-and track `.forEach()` mounts. This is complex — may require data-flow analysis.
+**Fix:** Detect array-of-objects patterns and track `.forEach()` / `.map()` mounts. Match the route variable to its require/import source.
 
-**Impact:** Fixes mount prefix detection on projects using dynamic route config.
+**Impact:** Fixes the last remaining mount-prefix gap (found on `hagopj13/node-express-boilerplate`).
 
-**File:** `src/scanners/express.ts` — `detectMountPoints()` function
+**File:** `src/scanners/express.ts`
 
 ---
 
-### 7. Python `@app.api_route()` multi-method decorator
+### P2 — Features
 
-**Problem:** FastAPI's `@app.api_route('/path', methods=['GET', 'POST'])` is not
-detected because the regex only matches single-method decorators.
+#### 4. `--diff` mode (compare two specs)
+**Problem:** Users want to see what changed between two scans — e.g. "what new shadow routes appeared in this PR?"
 
-**Fix:** Extend the decorator regex to match `api_route` and extract the
-`methods` array argument. Generate one route per method.
+**Fix:** Add `--diff <previous-scan.json>` flag. Load the previous JSON output, compare against current scan, and highlight:
+- New routes (added since last scan)
+- Removed routes (deleted since last scan)
+- Auth status changes (route gained/lost auth)
 
-**File:** `src/scanners/fastapi.ts` — `DECORATOR_REGEX`
+**Impact:** Makes shadowaudit useful for PR review — reviewers can see exactly what changed.
 
----
-
-### 8. Django class-based view method detection
-
-**Problem:** Django `path()` doesn't bind to a single HTTP method. Currently
-all `path()` routes store method as `'GET'`. DRF ViewSets get all 6 methods,
-but regular class-based views don't.
-
-**Fix:** When a `path()` references `ViewClass.as_view()`, resolve the class
-definition and check which HTTP methods are defined (`def get`, `def post`,
-etc.). Generate one route per defined method.
-
-**File:** `src/scanners/django.ts` — `parseRoutesFromDjangoFile()`
+**File:** `src/index.ts`, new `src/comparator/diff.ts`
 
 ---
 
-## Priority 3 — Quality of life
+#### 5. SARIF rule help text
+**Problem:** SARIF rules have `shortDescription` but no `help.text` with remediation guidance. GitHub Code Scanning shows the help text in the alert UI.
 
-### 9. SARIF rule descriptions
+**Fix:** Add `help.text` to each rule:
+- SHADOW001: "This route exists in your code but is not in your OpenAPI spec, and no auth middleware was detected. Fix by: (1) adding the route to your spec if it's intentional, or (2) adding authentication middleware, or (3) removing the route if it's a leftover test endpoint."
+- SHADOW002: "This route exists in your code but is not in your OpenAPI spec. Auth middleware is present. Fix by: adding the route to your spec so it's documented."
 
-**Problem:** SARIF rules have `shortDescription` but no `fullDescription` or
-`help.text` with remediation guidance.
-
-**Fix:** Add `help.text` to each rule with remediation steps (e.g. "Add this
-route to your OpenAPI spec, or add authentication middleware").
+**Impact:** Better UX in GitHub Security tab — developers see remediation guidance inline.
 
 **File:** `src/formatters/sarif.ts`
 
 ---
 
-### 10. Config file validation
+#### 6. Config file validation
+**Problem:** Invalid `.shadowaudit.yml` (typos, wrong types) silently uses defaults. No warning to the user.
 
-**Problem:** Invalid `.shadowaudit.yml` (typos, wrong types) silently uses
-defaults. No warning to the user.
+**Fix:** Validate the config file against the `Config` interface. Log warnings for:
+- Unknown fields (typos like `formatt: json` instead of `format: json`)
+- Wrong-type values (e.g. `failOn: true` instead of `failOn: 'critical'`)
+- Invalid enum values (e.g. `format: 'xml'` instead of `table|json|sarif`)
 
-**Fix:** Validate the config file against the `Config` interface shape. Log
-warnings for unknown fields or wrong-type values.
+**Impact:** Prevents silent misconfiguration — users know immediately if their config is wrong.
 
-**File:** `src/config.ts` — new `validateConfig()` function
+**File:** `src/config.ts`
+
+---
+
+### P3 — Quality of life
+
+#### 7. `--watch` mode for local development
+**Problem:** Developers running shadowaudit locally have to re-run the command after every code change.
+
+**Fix:** Add `--watch` flag that re-runs the scan when source files change. Uses `chokidar` or native `fs.watch`.
+
+**Impact:** Better DX for local development — instant feedback as you add/remove routes.
+
+**File:** `src/index.ts`
+
+---
+
+#### 8. Exit code summary in JSON output
+**Problem:** When using `--format json`, the exit code isn't included in the JSON output. CI scripts have to check `$?` separately.
+
+**Fix:** Add `exitCode` field to the JSON output:
+```json
+{
+  "scanMeta": { ... },
+  "findings": [...],
+  "exitCode": 1
+}
+```
+
+**Impact:** Easier CI integration — scripts can parse JSON without checking exit codes separately.
+
+**File:** `src/formatters/json.ts`
+
+---
+
+#### 9. Performance: parallel file scanning
+**Problem:** Large codebases (500+ files) scan sequentially. Ghost CMS (269 routes) takes ~2 seconds.
+
+**Fix:** Use `Promise.all` with batching to scan files in parallel (e.g. 10 files at a time).
+
+**Impact:** 3-5x speedup on large codebases. Not critical for CI (2s is fine) but matters for `--watch` mode.
+
+**File:** `src/scanners/express.ts`, `src/scanners/fastapi.ts`, `src/scanners/django.ts`, `src/scanners/flask.ts`
 
 ---
 
 ## Summary
 
-| # | Improvement | Priority | Impact | Effort |
-|---|-------------|----------|--------|--------|
-| 1 | Object-name filtering | P1 | Eliminates config.get() false positives | Low |
-| 2 | AST-based auth detection | P1 | Eliminates 70% of false positives on Ghost | Medium |
-| 3 | Multi-line auth detection | P1 | Solved by #2 | — |
-| 4 | FastAPI include_router prefixes | P1 | Fixes FastAPI mount prefixes | Medium |
-| 5 | Django cross-file auth | P1 | Fixes Django auth false negatives | Medium |
-| 6 | Dynamic route mounting | P2 | Fixes dynamic-mount projects | High |
-| 7 | FastAPI api_route decorator | P2 | Catches multi-method routes | Low |
-| 8 | Django class-based view methods | P2 | Correct method detection | Medium |
-| 9 | SARIF rule descriptions | P3 | Better GitHub Code Scanning UX | Low |
-| 10 | Config file validation | P3 | Better UX for config errors | Low |
+| # | Feature | Priority | Impact | Effort | Target |
+|---|---------|----------|--------|--------|--------|
+| 1 | Django class-based view methods | P1 | Correct method detection | Medium | v0.5.0 |
+| 2 | FastAPI api_route decorator | P1 | Catches multi-method routes | Low | v0.5.0 |
+| 3 | Dynamic route mounting | P1 | Last mount-prefix gap | High | v0.5.0 |
+| 4 | `--diff` mode | P2 | PR review use case | Medium | v0.5.0 |
+| 5 | SARIF rule help text | P2 | Better GitHub UX | Low | v0.5.0 |
+| 6 | Config file validation | P2 | Prevents misconfiguration | Low | v0.5.0 |
+| 7 | `--watch` mode | P3 | Local DX | Medium | v0.6.0 |
+| 8 | Exit code in JSON | P3 | CI integration | Low | v0.5.0 |
+| 9 | Parallel file scanning | P3 | Performance | Medium | v0.6.0 |
 
-## Release criteria for v0.3.0
+## Release criteria for v0.5.0
 
-- [ ] Object-name filtering implemented and tested
-- [ ] AST-based auth detection implemented and tested
-- [ ] Ghost CMS scan produces < 5% false positive rate (down from 70%)
-- [ ] FastAPI include_router prefix application working
-- [ ] Django cross-file auth detection working
-- [ ] 90+ tests passing
-- [ ] Real-world test on at least 3 production codebases
+- [ ] Django class-based view method detection working
+- [ ] FastAPI `api_route` decorator supported
+- [ ] Dynamic route mounting supported
+- [ ] `--diff` mode implemented
+- [ ] SARIF rule help text added
+- [ ] Config file validation added
+- [ ] Exit code in JSON output
+- [ ] 110+ tests passing
+- [ ] Real-world test on at least 5 production codebases
+
+---
+
+## Beyond v0.5.0
+
+### v0.6.0 — Developer experience
+- `--watch` mode for local development
+- Parallel file scanning (3-5x performance)
+- VS Code extension (inline findings in the editor)
+- Pre-commit hook integration guide
+
+### v1.0.0 — Stability
+- API frozen (no breaking changes after this)
+- 120+ tests
+- 10+ real-world codebases tested
+- Documentation complete (all frameworks, all features)
+- Performance benchmarks published
