@@ -32,12 +32,14 @@ export default function Home(): React.JSX.Element {
             </Link>
           </div>
 
-          {/* FIX 8: Socket trust badges */}
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '24px', marginBottom: '32px', flexWrap: 'wrap' }}>
-            <span style={{ background: '#1E293B', border: '1px solid #22C55E', color: '#22C55E', borderRadius: '20px', padding: '4px 14px', fontSize: '13px', fontWeight: 600 }}>✓ Vulnerability 100/100</span>
-            <span style={{ background: '#1E293B', border: '1px solid #22C55E', color: '#22C55E', borderRadius: '20px', padding: '4px 14px', fontSize: '13px', fontWeight: 600 }}>✓ Quality 100/100</span>
-            <span style={{ background: '#1E293B', border: '1px solid #22C55E', color: '#22C55E', borderRadius: '20px', padding: '4px 14px', fontSize: '13px', fontWeight: 600 }}>✓ License 100/100</span>
-          </div>
+          {/* FIX 8: Socket trust badges — clickable to Socket.dev */}
+          <a href="https://socket.dev/npm/package/shadowaudit" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '24px', marginBottom: '32px', flexWrap: 'wrap' }}>
+              <span style={{ background: '#1E293B', border: '1px solid #22C55E', color: '#22C55E', borderRadius: '20px', padding: '4px 14px', fontSize: '13px', fontWeight: 600 }}>✓ Vulnerability 100/100</span>
+              <span style={{ background: '#1E293B', border: '1px solid #22C55E', color: '#22C55E', borderRadius: '20px', padding: '4px 14px', fontSize: '13px', fontWeight: 600 }}>✓ Quality 100/100</span>
+              <span style={{ background: '#1E293B', border: '1px solid #22C55E', color: '#22C55E', borderRadius: '20px', padding: '4px 14px', fontSize: '13px', fontWeight: 600 }}>✓ License 100/100</span>
+            </div>
+          </a>
           <div style={{ textAlign: 'center', marginBottom: '40px', fontSize: '11px', color: '#475569' }}>Audited by Socket.dev</div>
 
           {/* FIX 1: Terminal block — pre-formatted, colored */}
@@ -46,13 +48,13 @@ export default function Home(): React.JSX.Element {
 <span style={{ color: '#4ADE80' }}>$ npm install -g shadowaudit</span>{'\n'}
 <span style={{ color: '#4ADE80' }}>$ shadowaudit --spec openapi.json --dir ./src</span>{'\n'}
 {'\n'}
-  shadowaudit v0.3.0 — Shadow API Scanner{'\n'}
-  ─────────────────────────────────────────{'\n'}
-  Route              Severity    Auth{'\n'}
-  ─────────────────────────────────────────{'\n'}
-  GET /api/test      <span style={{ color: '#EF4444' }}>CRITICAL</span>    None detected{'\n'}
-  POST /debug        <span style={{ color: '#F59E0B' }}>HIGH</span>        JWT present{'\n'}
-  ─────────────────────────────────────────{'\n'}
+<span style={{ color: '#F8FAFC' }}>  shadowaudit v0.3.0 — Shadow API Scanner</span>{'\n'}
+<span style={{ color: '#F8FAFC' }}>  ─────────────────────────────────────────</span>{'\n'}
+<span style={{ color: '#F8FAFC' }}>  Route              Severity    Auth</span>{'\n'}
+<span style={{ color: '#F8FAFC' }}>  ─────────────────────────────────────────</span>{'\n'}
+<span style={{ color: '#F8FAFC' }}>  GET /api/test      </span><span style={{ color: '#EF4444' }}>CRITICAL</span><span style={{ color: '#F8FAFC' }}>    None detected</span>{'\n'}
+<span style={{ color: '#F8FAFC' }}>  POST /debug        </span><span style={{ color: '#F59E0B' }}>HIGH</span><span style={{ color: '#F8FAFC' }}>        JWT present</span>{'\n'}
+<span style={{ color: '#F8FAFC' }}>  ─────────────────────────────────────────</span>{'\n'}
 {'\n'}
   <span style={{ color: '#EF4444' }}>✖ 1 CRITICAL finding. Pipeline blocked.</span>
             </pre>
