@@ -10,6 +10,21 @@
   --shadowaudit-muted: #94A3B8;
 }
 
+/* FIX 6: Navbar color */
+.navbar {
+  background-color: #0F172A;
+  border-bottom: 1px solid #1E293B;
+}
+
+.navbar__title,
+.navbar__link {
+  color: #F8FAFC !important;
+}
+
+.navbar__link:hover {
+  color: #DC2626 !important;
+}
+
 /* Landing page hero */
 .heroSection {
   background-color: var(--shadowaudit-bg-dark);
