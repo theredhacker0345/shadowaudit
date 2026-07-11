@@ -13,7 +13,7 @@ export default function Home(): React.JSX.Element {
     >
       <div style={{ backgroundColor: '#0F172A' }}>
         {/* HERO SECTION */}
-        <div className="heroSection" style={{ paddingBottom: '60px' }}>
+        <div className="heroSection">
           <h1 className="heroTitle">
             Find shadow API routes before they reach production.
           </h1>
@@ -32,19 +32,27 @@ export default function Home(): React.JSX.Element {
             </Link>
           </div>
 
-          {/* FIX 8: Socket trust badges — clickable to Socket.dev */}
+          {/* Socket trust badges — clickable */}
           <a href="https://socket.dev/npm/package/shadowaudit" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '24px', marginBottom: '32px', flexWrap: 'wrap' }}>
-              <span style={{ background: '#1E293B', border: '1px solid #22C55E', color: '#22C55E', borderRadius: '20px', padding: '4px 14px', fontSize: '13px', fontWeight: 600 }}>✓ Vulnerability 100/100</span>
-              <span style={{ background: '#1E293B', border: '1px solid #22C55E', color: '#22C55E', borderRadius: '20px', padding: '4px 14px', fontSize: '13px', fontWeight: 600 }}>✓ Quality 100/100</span>
-              <span style={{ background: '#1E293B', border: '1px solid #22C55E', color: '#22C55E', borderRadius: '20px', padding: '4px 14px', fontSize: '13px', fontWeight: 600 }}>✓ License 100/100</span>
+            <div className="socketBadges">
+              <span className="socketBadge">✓ Vulnerability 100/100</span>
+              <span className="socketBadge">✓ Quality 100/100</span>
+              <span className="socketBadge">✓ License 100/100</span>
             </div>
           </a>
           <div style={{ textAlign: 'center', marginBottom: '40px', fontSize: '11px', color: '#475569' }}>Audited by Socket.dev</div>
 
-          {/* FIX 1: Terminal block — pre-formatted, colored */}
+          {/* Terminal block — window with header dots + guaranteed black bg */}
           <div className="terminalBlock">
-            <pre style={{ fontFamily: 'monospace', fontSize: '13px', lineHeight: '1.6', color: '#F8FAFC', margin: 0 }}>
+            {/* Terminal window header */}
+            <div className="terminalHeader">
+              <div className="terminalDot terminalDotRed"></div>
+              <div className="terminalDot terminalDotYellow"></div>
+              <div className="terminalDot terminalDotGreen"></div>
+              <span className="terminalTitle">bash — shadowaudit</span>
+            </div>
+            {/* Terminal content — pre tag with !important CSS override */}
+            <pre>
 <span style={{ color: '#4ADE80' }}>$ npm install -g shadowaudit</span>{'\n'}
 <span style={{ color: '#4ADE80' }}>$ shadowaudit --spec openapi.json --dir ./src</span>{'\n'}
 {'\n'}
@@ -56,7 +64,7 @@ export default function Home(): React.JSX.Element {
 <span style={{ color: '#F8FAFC' }}>  POST /debug        </span><span style={{ color: '#F59E0B' }}>HIGH</span><span style={{ color: '#F8FAFC' }}>        JWT present</span>{'\n'}
 <span style={{ color: '#F8FAFC' }}>  ─────────────────────────────────────────</span>{'\n'}
 {'\n'}
-  <span style={{ color: '#EF4444' }}>✖ 1 CRITICAL finding. Pipeline blocked.</span>
+  <span style={{ color: '#EF4444' }}>✖ 1 CRITICAL finding. Pipeline blocked.</span><span className="terminalCursor"></span>
             </pre>
           </div>
         </div>
@@ -90,38 +98,38 @@ export default function Home(): React.JSX.Element {
         <div className="featuresSection">
           <h2 className="featuresHeader">Built for CI/CD-native security</h2>
           <div className="featuresGrid">
-            <div className="featureCard" style={{ background: '#1E3A5F', border: '1px solid #334155', borderRadius: '8px', padding: '24px' }}>
+            <div className="featureCard">
               <h3 className="featureTitle">Static AST Analysis</h3>
-              <p className="featureBody" style={{ color: '#CBD5E1' }}>Parses your code with Babel/Python AST. No runtime required.</p>
+              <p className="featureBody">Parses your code with Babel/Python AST. No runtime required.</p>
             </div>
-            <div className="featureCard" style={{ background: '#1E3A5F', border: '1px solid #334155', borderRadius: '8px', padding: '24px' }}>
+            <div className="featureCard">
               <h3 className="featureTitle">OpenAPI Delta</h3>
-              <p className="featureBody" style={{ color: '#CBD5E1' }}>Compares code routes to your spec. Flags anything undocumented.</p>
+              <p className="featureBody">Compares code routes to your spec. Flags anything undocumented.</p>
             </div>
-            <div className="featureCard" style={{ background: '#1E3A5F', border: '1px solid #334155', borderRadius: '8px', padding: '24px' }}>
+            <div className="featureCard">
               <h3 className="featureTitle">CRITICAL / HIGH Severity</h3>
-              <p className="featureBody" style={{ color: '#CBD5E1' }}>Detects missing auth middleware. Fails CI on CRITICAL findings.</p>
+              <p className="featureBody">Detects missing auth middleware. Fails CI on CRITICAL findings.</p>
             </div>
-            <div className="featureCard" style={{ background: '#1E3A5F', border: '1px solid #334155', borderRadius: '8px', padding: '24px' }}>
+            <div className="featureCard">
               <h3 className="featureTitle">SARIF Output</h3>
-              <p className="featureBody" style={{ color: '#CBD5E1' }}>Native GitHub Security tab integration via SARIF 2.1.0.</p>
+              <p className="featureBody">Native GitHub Security tab integration via SARIF 2.1.0.</p>
             </div>
-            <div className="featureCard" style={{ background: '#1E3A5F', border: '1px solid #334155', borderRadius: '8px', padding: '24px' }}>
+            <div className="featureCard">
               <h3 className="featureTitle">PR Comment Bot</h3>
-              <p className="featureBody" style={{ color: '#CBD5E1' }}>Posts a findings table directly on your pull request.</p>
+              <p className="featureBody">Posts a findings table directly on your pull request.</p>
             </div>
-            <div className="featureCard" style={{ background: '#1E3A5F', border: '1px solid #334155', borderRadius: '8px', padding: '24px' }}>
+            <div className="featureCard">
               <h3 className="featureTitle">Express · FastAPI · Django</h3>
-              <p className="featureBody" style={{ color: '#CBD5E1' }}>Framework auto-detection. More coming.</p>
+              <p className="featureBody">Framework auto-detection. More coming.</p>
             </div>
           </div>
         </div>
 
-        {/* REAL WORLD SECTION — FIX 5: big number */}
+        {/* REAL WORLD SECTION — big number */}
         <div className="realWorldSection">
           <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-            <span style={{ fontSize: '96px', fontWeight: 900, color: '#DC2626', lineHeight: 1 }}>269</span>
-            <div style={{ fontSize: '20px', color: '#94A3B8', marginTop: '8px', letterSpacing: '0.1em', textTransform: 'uppercase' }}>Shadow Routes Found in Ghost CMS</div>
+            <span className="realWorldBigNumber">269</span>
+            <div className="realWorldLabel">Shadow Routes Found in Ghost CMS</div>
           </div>
           <p className="realWorldText">
             After enabling v0.3.0's AST-based auth detection and object filtering, false positives dropped by 88%. shadowaudit is production-tested on real open-source codebases.
@@ -131,7 +139,7 @@ export default function Home(): React.JSX.Element {
           </Link>
         </div>
 
-        {/* INSTALL SECTION — FIX 7: removed duplicate footer */}
+        {/* INSTALL SECTION */}
         <div className="installSection">
           <h2 className="installTitle">One command. No configuration required.</h2>
           <div className="installCode">npm install -g shadowaudit</div>

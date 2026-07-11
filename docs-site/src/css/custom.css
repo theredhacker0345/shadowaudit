@@ -1,5 +1,6 @@
 /**
  * shadowaudit docs custom styles
+ * v2: Premium animations + guaranteed terminal visibility
  */
 
 :root {
@@ -10,32 +11,59 @@
   --shadowaudit-muted: #94A3B8;
 }
 
-/* FIX 6: Navbar color */
+/* ─── Navbar ─── */
 .navbar {
-  background-color: #0F172A;
+  background-color: #0F172A !important;
   border-bottom: 1px solid #1E293B;
+  backdrop-filter: blur(12px);
 }
 
 .navbar__title,
 .navbar__link {
   color: #F8FAFC !important;
+  transition: color 0.2s ease;
 }
 
 .navbar__link:hover {
   color: #DC2626 !important;
 }
 
-/* Landing page hero */
+/* ─── Smooth scrolling ─── */
+html {
+  scroll-behavior: smooth;
+}
+
+/* ─── Hero section with gradient ─── */
 .heroSection {
-  background-color: var(--shadowaudit-bg-dark);
+  background: linear-gradient(180deg, #0F172A 0%, #131C30 50%, #0F172A 100%);
   color: var(--shadowaudit-text);
   min-height: 600px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 80px 24px;
+  padding: 80px 24px 60px;
   text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Subtle grid pattern overlay on hero */
+.heroSection::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.03) 1px, transparent 0);
+  background-size: 40px 40px;
+  pointer-events: none;
+}
+
+.heroSection > * {
+  position: relative;
+  z-index: 1;
 }
 
 .heroTitle {
@@ -45,6 +73,7 @@
   max-width: 900px;
   margin: 0 0 24px 0;
   letter-spacing: -0.02em;
+  animation: fadeInUp 0.8s ease-out;
 }
 
 .heroSubtitle {
@@ -54,14 +83,16 @@
   max-width: 700px;
   margin: 0 0 40px 0;
   line-height: 1.6;
+  animation: fadeInUp 0.8s ease-out 0.1s both;
 }
 
 .heroButtons {
   display: flex;
   gap: 16px;
-  margin-bottom: 48px;
+  margin-bottom: 32px;
   flex-wrap: wrap;
   justify-content: center;
+  animation: fadeInUp 0.8s ease-out 0.2s both;
 }
 
 .heroButtonPrimary {
@@ -72,14 +103,17 @@
   font-weight: 600;
   font-size: 1rem;
   text-decoration: none;
-  transition: background-color 0.2s;
+  transition: all 0.25s ease;
   border: 2px solid var(--shadowaudit-accent);
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.3);
 }
 
 .heroButtonPrimary:hover {
   background-color: #B91C1C;
   color: white;
   text-decoration: none;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.4);
 }
 
 .heroButtonSecondary {
@@ -91,41 +125,81 @@
   font-size: 1rem;
   text-decoration: none;
   border: 2px solid #475569;
-  transition: border-color 0.2s;
+  transition: all 0.25s ease;
 }
 
 .heroButtonSecondary:hover {
   border-color: var(--shadowaudit-text);
   color: var(--shadowaudit-text);
   text-decoration: none;
+  transform: translateY(-2px);
 }
 
-/* Terminal block */
+/* ─── Terminal block — GUARANTEED visibility ─── */
 .terminalBlock {
-  background-color: #000;
+  background-color: #000000 !important;
   border: 1px solid #334155;
-  border-radius: 8px;
-  padding: 24px;
-  font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
-  font-size: 0.875rem;
-  text-align: left;
+  border-radius: 12px;
+  overflow: hidden;
   max-width: 700px;
   width: 100%;
-  overflow-x: auto;
-  color: #E2E8F0;
-  line-height: 1.6;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  animation: fadeInUp 0.8s ease-out 0.4s both;
 }
 
-.terminalPrompt {
-  color: #22C55E;
+/* Terminal window header (3 dots) */
+.terminalHeader {
+  background-color: #1E293B !important;
+  padding: 10px 16px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border-bottom: 1px solid #334155;
 }
 
-.terminalOutput {
-  color: #94A3B8;
-  white-space: pre;
+.terminalDot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
 }
 
-/* Problem section */
+.terminalDotRed { background-color: #EF4444; }
+.terminalDotYellow { background-color: #F59E0B; }
+.terminalDotGreen { background-color: #22C55E; }
+
+.terminalTitle {
+  color: #64748B;
+  font-size: 12px;
+  margin-left: 8px;
+  font-family: monospace;
+}
+
+/* Force pre tag to be black bg + white text — override Docusaurus theme */
+.terminalBlock pre {
+  background-color: #000000 !important;
+  color: #F8FAFC !important;
+  padding: 20px !important;
+  margin: 0 !important;
+  font-family: 'Menlo', 'Monaco', 'Courier New', monospace !important;
+  font-size: 13px !important;
+  line-height: 1.6 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  overflow-x: auto !important;
+  white-space: pre !important;
+}
+
+/* Blinking cursor animation */
+.terminalCursor {
+  display: inline-block;
+  width: 8px;
+  height: 15px;
+  background-color: #4ADE80;
+  vertical-align: text-bottom;
+  animation: blink 1s step-end infinite;
+}
+
+/* ─── Problem section ─── */
 .problemSection {
   background-color: var(--shadowaudit-bg-card);
   padding: 80px 24px;
@@ -152,6 +226,12 @@
   border-radius: 12px;
   padding: 32px;
   color: var(--shadowaudit-text);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.problemCard:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.3);
 }
 
 .problemCardTitle {
@@ -167,7 +247,7 @@
   color: var(--shadowaudit-muted);
 }
 
-/* Features section */
+/* ─── Features section ─── */
 .featuresSection {
   background-color: var(--shadowaudit-bg-dark);
   padding: 80px 24px;
@@ -190,10 +270,17 @@
 }
 
 .featureCard {
-  background-color: var(--shadowaudit-bg-card);
-  border-radius: 12px;
-  padding: 28px;
+  background-color: #1E3A5F;
+  border-radius: 8px;
+  padding: 24px;
   border: 1px solid #334155;
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.featureCard:hover {
+  transform: translateY(-4px);
+  border-color: var(--shadowaudit-accent);
+  box-shadow: 0 8px 20px rgba(220, 38, 38, 0.15);
 }
 
 .featureTitle {
@@ -206,28 +293,37 @@
 .featureBody {
   font-size: 0.9rem;
   line-height: 1.5;
-  color: var(--shadowaudit-muted);
+  color: #CBD5E1;
 }
 
-/* Real world section */
+/* ─── Real world section ─── */
 .realWorldSection {
   background-color: var(--shadowaudit-bg-card);
   padding: 80px 24px;
   text-align: center;
 }
 
-.realWorldTitle {
-  color: var(--shadowaudit-text);
-  font-size: 2rem;
-  font-weight: 700;
-  margin-bottom: 16px;
+.realWorldBigNumber {
+  font-size: 96px;
+  font-weight: 900;
+  color: var(--shadowaudit-accent);
+  line-height: 1;
+  animation: countUp 1s ease-out;
+}
+
+.realWorldLabel {
+  font-size: 20px;
+  color: var(--shadowaudit-muted);
+  margin-top: 8px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .realWorldText {
   color: var(--shadowaudit-muted);
   font-size: 1.05rem;
   max-width: 700px;
-  margin: 0 auto 24px;
+  margin: 24px auto;
   line-height: 1.6;
 }
 
@@ -236,13 +332,15 @@
   font-weight: 600;
   text-decoration: none;
   font-size: 1rem;
+  transition: color 0.2s;
 }
 
 .realWorldLink:hover {
   text-decoration: underline;
+  color: #EF4444;
 }
 
-/* Install section */
+/* ─── Install section ─── */
 .installSection {
   background-color: var(--shadowaudit-bg-dark);
   padding: 80px 24px;
@@ -298,17 +396,60 @@
   flex-shrink: 0;
 }
 
-/* Footer */
-.landingFooter {
-  background-color: var(--shadowaudit-bg-dark);
-  padding: 40px 24px;
-  text-align: center;
-  color: var(--shadowaudit-muted);
-  font-size: 0.9rem;
-  border-top: 1px solid #1E293B;
+/* ─── Socket badges ─── */
+.socketBadges {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin-bottom: 32px;
+  flex-wrap: wrap;
 }
 
-/* Mobile responsive */
+.socketBadge {
+  background: #1E293B;
+  border: 1px solid #22C55E;
+  color: #22C55E;
+  border-radius: 20px;
+  padding: 4px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.socketBadge:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(34, 197, 94, 0.2);
+}
+
+/* ─── Animations ─── */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+@keyframes countUp {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ─── Mobile responsive ─── */
 @media (max-width: 768px) {
   .heroTitle {
     font-size: 2rem;
@@ -329,5 +470,8 @@
   .problemGrid,
   .featuresGrid {
     grid-template-columns: 1fr;
+  }
+  .realWorldBigNumber {
+    font-size: 64px;
   }
 }
