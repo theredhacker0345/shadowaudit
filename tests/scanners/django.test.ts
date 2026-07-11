@@ -219,4 +219,105 @@ urlpatterns = [
     expect(routes).toHaveLength(1);
     expect(routes[0].path).toBe('/users/');
   });
+
+  // ─── v0.3.1: include() prefix application ─────────────────────────────
+
+  it('applies include() prefix to routes in included file', async () => {
+    const tmpDir = makeTmpDir();
+    const myappDir = path.join(tmpDir, 'myapp');
+    mkdirSync(myappDir, { recursive: true });
+
+    // Root urls.py — includes myapp.urls with prefix 'api/'
+    writeFileSync(
+      path.join(tmpDir, 'urls.py'),
+      `from django.urls import path, include
+urlpatterns = [
+    path('api/', include('myapp.urls')),
+]
+`,
+    );
+
+    // myapp/urls.py — defines routes without prefix
+    writeFileSync(
+      path.join(myappDir, 'urls.py'),
+      `from django.urls import path
+from . import views
+urlpatterns = [
+    path('users/', views.UserList),
+    path('products/', views.ProductList),
+]
+`,
+    );
+
+    const routes = await scanDjango(tmpDir, [], DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(2);
+    // Both routes should have /api prefix applied
+    expect(routes.some((r) => r.path === '/api/users/')).toBe(true);
+    expect(routes.some((r) => r.path === '/api/products/')).toBe(true);
+  });
+
+  // ─── v0.3.1: cross-file auth detection ───────────────────────────────
+
+  it('detects auth in views.py via cross-file reference', async () => {
+    const tmpDir = makeTmpDir();
+
+    // urls.py — references views.SecureView
+    writeFileSync(
+      path.join(tmpDir, 'urls.py'),
+      `from django.urls import path
+from . import views
+urlpatterns = [
+    path('secure/', views.SecureView.as_view()),
+]
+`,
+    );
+
+    // views.py — has IsAuthenticated permission_classes
+    writeFileSync(
+      path.join(tmpDir, 'views.py'),
+      `from rest_framework.views import APIView
+from rest_framework.permissions import IsAuthenticated
+
+class SecureView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        pass
+`,
+    );
+
+    const routes = await scanDjango(tmpDir, [], DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].hasAuth).toBe(true);
+  });
+
+  it('detects @login_required in views.py via cross-file reference', async () => {
+    const tmpDir = makeTmpDir();
+
+    writeFileSync(
+      path.join(tmpDir, 'urls.py'),
+      `from django.urls import path
+from . import views
+urlpatterns = [
+    path('admin/', views.admin_view),
+]
+`,
+    );
+
+    writeFileSync(
+      path.join(tmpDir, 'views.py'),
+      `from django.contrib.auth.decorators import login_required
+
+@login_required
+def admin_view(request):
+    pass
+`,
+    );
+
+    const routes = await scanDjango(tmpDir, [], DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].hasAuth).toBe(true);
+  });
 });

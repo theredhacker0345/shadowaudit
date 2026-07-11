@@ -224,26 +224,53 @@ function shouldExcludeFile(absPath: string, ignore: string[]): boolean {
  * Capture groups:
  *   1 — router variable name
  *   2 — prefix string (single or double quoted)
- *
- *   app.include_router(router, prefix='/api/v1')  →  ('router', '/api/v1')
- *   app.include_router(user_router, prefix="/api") →  ('user_router', '/api')
  */
 const INCLUDE_ROUTER_REGEX =
   /\bapp\.include_router\s*\(\s*(\w+)\s*,\s*prefix\s*=\s*['"](.*?)['"]/;
 
 /**
+ * Matches `router = APIRouter(prefix='/api/v1')` assignments.
+ *
+ * Capture groups:
+ *   1 — variable name (e.g. 'router', 'user_router')
+ *   2 — prefix string (single or double quoted), or undefined if no prefix
+ */
+const APIROUTER_PREFIX_REGEX =
+  /\b(\w+)\s*=\s*APIRouter\s*\(\s*(?:.*?prefix\s*=\s*['"](.*?)['"])?/;
+
+/**
+ * Matches `from .module import name` and `from .module import name as alias`.
+ *
+ * Capture groups:
+ *   1 — module path (e.g. '.routes.users', 'app.routers.users')
+ *   2 — original name (e.g. 'router')
+ *   3 — alias name (optional, e.g. 'user_router')
+ */
+const IMPORT_REGEX =
+  /\bfrom\s+([\w.]+)\s+import\s+(\w+)(?:\s+as\s+(\w+))?/;
+
+/**
+ * Interface for tracking APIRouter variable assignments per file.
+ * Maps: file → { varName → prefix (from APIRouter constructor, if any) }
+ */
+interface RouterAssignment {
+  file: string;
+  varName: string;
+  prefix?: string;
+}
+
+/**
+ * Interface for tracking Python imports.
+ * Maps: (importingFile, localName) → (modulePath, originalName)
+ */
+interface ImportInfo {
+  modulePath: string;
+  originalName: string;
+}
+
+/**
  * Detects `app.include_router(router, prefix='/api/v1')` mount points in a
  * FastAPI source file.
- *
- * Returns MountPoint[] — same structure as Express mount points — so the
- * same `applyMountPrefixes` heuristic from the Express scanner could be
- * applied. However, FastAPI routers are typically defined in the SAME file
- * as the include_router call (or imported by name), so cross-file require-path
- * resolution doesn't apply the same way it does for Express.
- *
- * For v0.2.0, mount points are detected and logged but prefix application is
- * a known limitation — routes are scanned as-defined. Full reconciliation
- * requires tracking `router = APIRouter()` variable assignments across files.
  */
 export function detectFastAPIMountPoints(
   fileContent: string,
@@ -259,7 +286,6 @@ export function detectFastAPIMountPoints(
     const routerVar = match[1];
     const prefix = match[2];
 
-    // Skip '/' — that's not a real prefix.
     if (prefix === '/') continue;
 
     mountPoints.push({
@@ -274,6 +300,197 @@ export function detectFastAPIMountPoints(
 }
 
 /**
+ * Detects `router = APIRouter(prefix='/api/v1')` assignments in a file.
+ * Returns the variable name and optional constructor prefix.
+ */
+function detectRouterAssignments(
+  fileContent: string,
+  filePath: string,
+): RouterAssignment[] {
+  const lines = fileContent.split('\n');
+  const assignments: RouterAssignment[] = [];
+
+  for (const line of lines) {
+    const match = line.match(APIROUTER_PREFIX_REGEX);
+    if (!match) continue;
+
+    assignments.push({
+      file: filePath,
+      varName: match[1],
+      prefix: match[2], // undefined if no prefix in constructor
+    });
+  }
+
+  return assignments;
+}
+
+/**
+ * Parses Python import statements from a file.
+ * Returns a map: localName → { modulePath, originalName }
+ */
+function detectImports(fileContent: string): Map<string, ImportInfo> {
+  const imports = new Map<string, ImportInfo>();
+  const lines = fileContent.split('\n');
+
+  for (const line of lines) {
+    const match = line.match(IMPORT_REGEX);
+    if (!match) continue;
+
+    const modulePath = match[1];
+    const originalName = match[2];
+    const aliasName = match[3] || originalName;
+
+    imports.set(aliasName, { modulePath, originalName });
+  }
+
+  return imports;
+}
+
+/**
+ * Resolves a Python module path (e.g. '.routes.users' or 'app.routers.users')
+ * to an actual file path by trying common patterns.
+ *
+ *   '.routes.users' → 'routes/users.py' or 'routes/users/__init__.py'
+ *   'app.routers.users' → 'app/routers/users.py'
+ */
+function resolvePythonModule(
+  modulePath: string,
+  allFiles: string[],
+): string | null {
+  // Normalize: strip leading dots, convert dots to slashes
+  const normalized = modulePath.replace(/^\.+/, '').replace(/\./g, '/');
+
+  // Try direct file match
+  const candidates = [
+    `${normalized}.py`,
+    `${normalized}/__init__.py`,
+  ];
+
+  for (const candidate of candidates) {
+    if (allFiles.includes(candidate)) return candidate;
+  }
+
+  return null;
+}
+
+/**
+ * Applies mount prefixes to FastAPI routes based on detected include_router
+ * mount points and APIRouter assignments.
+ *
+ * v0.3.1: Implements full prefix reconciliation for FastAPI:
+ *   1. `app.include_router(router, prefix='/api')` — resolves the router
+ *      variable to its source file via import tracking, then prepends the
+ *      prefix to all routes in that file that use the same router variable.
+ *   2. `router = APIRouter(prefix='/api')` — applies the constructor prefix
+ *      to all routes using that router variable in the same file.
+ *
+ * Never double-applies a prefix (checks if route path already starts with it).
+ */
+function applyFastAPIMountPrefixes(
+  routes: Route[],
+  mountPoints: MountPoint[],
+  routerAssignments: RouterAssignment[],
+  importsPerFile: Map<string, Map<string, ImportInfo>>,
+  allFiles: string[],
+): Route[] {
+  if (mountPoints.length === 0 && routerAssignments.length === 0) return routes;
+
+  // Build a map: (file, routerVarName) → list of prefixes to apply
+  const fileVarToPrefixes = new Map<string, string[]>();
+
+  // Process include_router mount points
+  for (const mp of mountPoints) {
+    if (!mp.target) continue;
+
+    // Check if the router var is imported in the mount point's file
+    const fileImports = importsPerFile.get(mp.file);
+    let sourceFile: string | null = null;
+    let sourceVarName: string = mp.target;
+
+    if (fileImports && fileImports.has(mp.target)) {
+      const importInfo = fileImports.get(mp.target)!;
+      // Resolve the module path to a file
+      sourceFile = resolvePythonModule(importInfo.modulePath, allFiles);
+      sourceVarName = importInfo.originalName;
+    } else {
+      // The router var is defined locally in the same file
+      sourceFile = mp.file;
+    }
+
+    if (!sourceFile) continue;
+
+    const key = `${sourceFile}::${sourceVarName}`;
+    const existing = fileVarToPrefixes.get(key) ?? [];
+    if (!existing.includes(mp.prefix)) {
+      existing.push(mp.prefix);
+    }
+    fileVarToPrefixes.set(key, existing);
+  }
+
+  // Process APIRouter constructor prefixes
+  for (const ra of routerAssignments) {
+    if (!ra.prefix || ra.prefix === '/') continue;
+
+    const key = `${ra.file}::${ra.varName}`;
+    const existing = fileVarToPrefixes.get(key) ?? [];
+    if (!existing.includes(ra.prefix)) {
+      existing.push(ra.prefix);
+    }
+    fileVarToPrefixes.set(key, existing);
+  }
+
+  if (fileVarToPrefixes.size === 0) return routes;
+
+  // Apply prefixes to routes
+  const result: Route[] = [];
+  for (const route of routes) {
+    // We need to know which router variable was used for this route.
+    // The DECORATOR_REGEX captured the object name, but we didn't store it
+    // on the Route object. We can re-derive it by checking which router
+    // variables are assigned in this file.
+    const fileAssignments = routerAssignments.filter(
+      (ra) => ra.file === route.file,
+    );
+
+    let prefixApplied = false;
+    for (const ra of fileAssignments) {
+      const key = `${route.file}::${ra.varName}`;
+      const prefixes = fileVarToPrefixes.get(key);
+      if (!prefixes) continue;
+
+      for (const prefix of prefixes) {
+        const normalizedPrefix = prefix.endsWith('/')
+          ? prefix.slice(0, -1)
+          : prefix;
+        if (
+          route.path.startsWith(normalizedPrefix + '/') ||
+          route.path === normalizedPrefix
+        ) {
+          // Already has prefix — don't double-apply
+          result.push(route);
+          prefixApplied = true;
+          break;
+        }
+
+        const p = normalizedPrefix;
+        const r = route.path.startsWith('/')
+          ? route.path
+          : `/${route.path}`;
+        result.push({ ...route, path: `${p}${r}` });
+        prefixApplied = true;
+      }
+      if (prefixApplied) break;
+    }
+
+    if (!prefixApplied) {
+      result.push(route);
+    }
+  }
+
+  return result;
+}
+
+/**
  * Recursively scan a directory for FastAPI route definitions.
  *
  * Pipeline:
@@ -283,16 +500,16 @@ export function detectFastAPIMountPoints(
  *      decorator patterns.
  *   C. For each route, scan the decorator line + 10 lines below for auth
  *      patterns (Depends(), Security(), etc.).
- *   D. Detect `app.include_router(router, prefix='/api')` mount points.
- *      (Mount prefix application is a known limitation for v0.2.0 — see note
- *      in detectFastAPIMountPoints.)
- *   E. Deduplicate by (method, path, file) — keep first occurrence.
- *   F. Sort by file (alphabetical) then line (ascending).
+ *   D. Detect `app.include_router(router, prefix='/api')` mount points AND
+ *      `router = APIRouter(prefix='/api')` constructor prefixes.
+ *   E. Apply mount prefixes to routes via import tracking + module resolution.
+ *   F. Deduplicate by (method, path, file) — keep first occurrence.
+ *   G. Sort by file (alphabetical) then line (ascending).
  *
- * KNOWN LIMITATION: `router = APIRouter(prefix='/api/v1')` and
- * `app.include_router(router, prefix='/api')` prefixes are detected but NOT
- * applied to routes. Full reconciliation requires tracking APIRouter variable
- * assignments across files, which is planned for v0.3.0.
+ * v0.3.1: Full prefix reconciliation for FastAPI:
+ *   - `app.include_router(router, prefix='/api')` prefixes are applied
+ *   - `router = APIRouter(prefix='/api')` constructor prefixes are applied
+ *   - Cross-file import resolution (`from .routes import router`) is supported
  */
 export async function scanFastAPI(
   dir: string,
@@ -302,10 +519,12 @@ export async function scanFastAPI(
   const absDir = path.resolve(dir);
   const allRoutes: Route[] = [];
   const allMountPoints: MountPoint[] = [];
+  const allRouterAssignments: RouterAssignment[] = [];
+  const importsPerFile = new Map<string, Map<string, ImportInfo>>();
 
-  let allFiles: string[];
+  let allAbsFiles: string[];
   try {
-    allFiles = await glob('**/*.py', {
+    allAbsFiles = await glob('**/*.py', {
       cwd: absDir,
       absolute: true,
       dot: false,
@@ -316,7 +535,12 @@ export async function scanFastAPI(
     return [];
   }
 
-  for (const absPath of allFiles) {
+  // Build the list of relative file paths (for module resolution)
+  const allRelFiles = allAbsFiles
+    .filter((abs) => !shouldExcludeFile(abs, ignore))
+    .map((abs) => path.relative(absDir, abs).replace(/\\/g, '/'));
+
+  for (const absPath of allAbsFiles) {
     if (shouldExcludeFile(absPath, ignore)) continue;
 
     let content: string;
@@ -328,23 +552,33 @@ export async function scanFastAPI(
     }
 
     const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
+
+    // Extract routes
     const routes = await parseRoutesFromPython(content, relPath, authPatterns);
     allRoutes.push(...routes);
 
-    // Detect include_router mount points (for future prefix application).
+    // Detect mount points and router assignments
     const mountPoints = detectFastAPIMountPoints(content, relPath);
     allMountPoints.push(...mountPoints);
+
+    const routerAssignments = detectRouterAssignments(content, relPath);
+    allRouterAssignments.push(...routerAssignments);
+
+    // Detect imports for cross-file resolution
+    const imports = detectImports(content);
+    importsPerFile.set(relPath, imports);
   }
 
-  // Log detected mount points for debugging (prefix application is a known
-  // limitation for v0.2.0).
-  if (allMountPoints.length > 0) {
-    logger.info(
-      `Detected ${allMountPoints.length} FastAPI include_router mount point(s) — prefix application is a known limitation (see issue #1)`,
-    );
-  }
+  // Apply mount prefixes (v0.3.1)
+  const prefixedRoutes = applyFastAPIMountPrefixes(
+    allRoutes,
+    allMountPoints,
+    allRouterAssignments,
+    importsPerFile,
+    allRelFiles,
+  );
 
-  const deduped = dedupRoutes(allRoutes);
+  const deduped = dedupRoutes(prefixedRoutes);
 
   deduped.sort((a, b) => {
     if (a.file !== b.file) return a.file < b.file ? -1 : 1;

@@ -114,8 +114,12 @@ function ensureLeadingSlash(p: string): string {
 
 /**
  * Detects auth in a Django route by scanning a wide window around the
- * path() call. Django auth lives on the VIEW (decorators, class attributes),
- * not on the URL pattern, so we scan the surrounding context for auth markers.
+ * path() call AND cross-referencing the view file (views.py) for auth
+ * decorators and permission_classes.
+ *
+ * v0.3.1: Added cross-file auth detection. When a route references
+ * `views.ViewName`, we look up the view function/class in the corresponding
+ * views.py file and check for auth patterns there.
  *
  * Returns true on the first pattern match (user-configured OR hardcoded).
  */
@@ -124,6 +128,8 @@ function detectDjangoAuth(
   pathLineIdx: number,
   authPatterns: string[],
   fullContent: string,
+  viewRef?: string,
+  viewFileContent?: string,
 ): boolean {
   // Window around the path() call.
   const startIdx = Math.max(0, pathLineIdx - AUTH_WINDOW_ABOVE);
@@ -142,17 +148,46 @@ function detectDjangoAuth(
     if (windowText.includes(p)) return true;
   }
 
-  // Also scan the FULL file content for auth patterns — Django view classes
-  // and decorated functions are often defined far from the urlpatterns list.
-  // This is a broader fallback to catch auth that's outside the window.
-  // We only check for the view reference name, not the whole content, to
-  // avoid false positives from unrelated auth mentions.
-  // (Best-effort — see issue #4 for the planned AST-based improvement.)
+  // Also scan the FULL urls.py file content for auth patterns.
   for (const p of authPatterns) {
     if (p && fullContent.includes(p)) return true;
   }
   for (const p of HARDCODED_PATTERNS) {
     if (p && fullContent.includes(p)) return true;
+  }
+
+  // v0.3.1: Cross-file auth detection — check the view file (views.py)
+  // for auth decorators and permission_classes on the referenced view.
+  if (viewRef && viewFileContent) {
+    // Extract the view name from the reference.
+    // e.g. 'views.UserList' → 'UserList'
+    // e.g. 'views.SecureView.as_view' → 'SecureView' (strip .as_view)
+    let viewName = viewRef.split('.').pop() || viewRef;
+    if (viewName === 'as_view') {
+      const parts = viewRef.split('.');
+      if (parts.length >= 2) {
+        viewName = parts[parts.length - 2];
+      }
+    }
+    const viewLines = viewFileContent.split('\n');
+    for (let i = 0; i < viewLines.length; i++) {
+      const line = viewLines[i];
+      if (
+        line.includes(`def ${viewName}`) ||
+        line.includes(`class ${viewName}`)
+      ) {
+        const authStart = Math.max(0, i - 5);
+        const authEnd = Math.min(viewLines.length - 1, i + 15);
+        const viewWindowText = viewLines.slice(authStart, authEnd + 1).join('\n');
+        for (const p of authPatterns) {
+          if (p && viewWindowText.includes(p)) return true;
+        }
+        for (const p of HARDCODED_PATTERNS) {
+          if (p && viewWindowText.includes(p)) return true;
+        }
+        break;
+      }
+    }
   }
 
   return false;
@@ -228,6 +263,7 @@ export async function parseRoutesFromDjangoFile(
   code: string,
   filename: string,
   authPatterns: string[],
+  viewFileContent?: string,
 ): Promise<Route[]> {
   const lines = code.split('\n');
   const routes: Route[] = [];
@@ -240,7 +276,8 @@ export async function parseRoutesFromDjangoFile(
     if (registerMatch) {
       const prefix = registerMatch[1];
       const lineNum = i + 1;
-      const hasAuth = detectDjangoAuth(lines, i, authPatterns, code);
+      const viewSetName = registerMatch[2];
+      const hasAuth = detectDjangoAuth(lines, i, authPatterns, code, viewSetName, viewFileContent);
       const viewSetRoutes = generateViewSetRoutes(
         prefix,
         filename,
@@ -276,7 +313,8 @@ export async function parseRoutesFromDjangoFile(
     processedPath = ensureLeadingSlash(processedPath);
 
     const lineNum = i + 1;
-    const hasAuth = detectDjangoAuth(lines, i, authPatterns, code);
+    // v0.3.1: Pass viewRef and viewFileContent for cross-file auth detection
+    const hasAuth = detectDjangoAuth(lines, i, authPatterns, code, viewRef, viewFileContent);
 
     routes.push({
       method: 'GET', // Default — see limitation note above
@@ -339,24 +377,88 @@ function isUrlsFile(relPath: string): boolean {
 }
 
 /**
+ * Matches `path('prefix/', include('module.urls'))` calls.
+ * Capture groups:
+ *   1 — the prefix path
+ *   2 — the module path (e.g. 'myapp.urls')
+ */
+const INCLUDE_PATH_REGEX =
+  /\b(?:path|re_path|url)\s*\(\s*(?:r)?['"]([^'"]+)['"]\s*,\s*include\s*\(\s*['"]([^'"]+)['"]\s*\)/;
+
+/**
+ * Interface for Django include() mount points.
+ */
+interface DjangoIncludeMount {
+  prefix: string;
+  modulePath: string;
+  file: string;
+  line: number;
+}
+
+/**
+ * Detects `path('prefix/', include('module.urls'))` calls in a Django file.
+ */
+function detectDjangoIncludes(
+  content: string,
+  filePath: string,
+): DjangoIncludeMount[] {
+  const lines = content.split('\n');
+  const mounts: DjangoIncludeMount[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].match(INCLUDE_PATH_REGEX);
+    if (!match) continue;
+
+    mounts.push({
+      prefix: match[1],
+      modulePath: match[2],
+      file: filePath,
+      line: i + 1,
+    });
+  }
+
+  return mounts;
+}
+
+/**
+ * Resolves a Django module path (e.g. 'myapp.urls') to a file path.
+ * Tries: myapp/urls.py, myapp/urls/__init__.py
+ */
+function resolveDjangoModule(
+  modulePath: string,
+  allFiles: string[],
+): string | null {
+  const normalized = modulePath.replace(/\./g, '/');
+  const candidates = [
+    `${normalized}.py`,
+    `${normalized}/__init__.py`,
+  ];
+
+  for (const candidate of candidates) {
+    if (allFiles.includes(candidate)) return candidate;
+  }
+
+  return null;
+}
+
+/**
  * Recursively scan a directory for Django route definitions.
  *
  * Pipeline:
  *   A. Discover all .py files (excluding ignore segments, test files,
  *      test/ and tests/ directories).
- *   B. Filter to only urls.py and *_urls.py files (Django URLconfs).
- *   C. For each file, regex-scan line-by-line for path() / re_path() /
- *      url() / router.register() patterns.
- *   D. For each route, scan the surrounding context for auth patterns
- *      (decorators, permission_classes, authentication_classes).
- *   E. Deduplicate by (method, path, file) — keep first occurrence.
- *   F. Sort by file (alphabetical) then line (ascending).
+ *   B. Cache ALL file contents (needed for cross-file auth detection).
+ *   C. Filter to only urls.py and *_urls.py files (Django URLconfs).
+ *   D. For each urls.py file, find the corresponding views.py in the same
+ *      directory for cross-file auth detection.
+ *   E. Detect include() mount points and apply prefixes to included files.
+ *   F. For each route, scan the surrounding context + view file for auth.
+ *   G. Deduplicate by (method, path, file) — keep first occurrence.
+ *   H. Sort by file (alphabetical) then line (ascending).
  *
- * KNOWN LIMITATIONS:
- *   - include('app.urls') prefixes NOT reconciled (same as Express issue #1)
- *   - path() routes store method as 'GET' (Django doesn't bind method at
- *     URLconf level — would need view class inspection, see issue #3)
- *   - Class-based view method detection not implemented
+ * v0.3.1 improvements:
+ *   - include('app.urls') prefix reconciliation (Option B)
+ *   - Cross-file auth detection via views.py (Option E)
  */
 export async function scanDjango(
   dir: string,
@@ -366,9 +468,9 @@ export async function scanDjango(
   const absDir = path.resolve(dir);
   const allRoutes: Route[] = [];
 
-  let allFiles: string[];
+  let allAbsFiles: string[];
   try {
-    allFiles = await glob('**/*.py', {
+    allAbsFiles = await glob('**/*.py', {
       cwd: absDir,
       absolute: true,
       dot: false,
@@ -379,7 +481,28 @@ export async function scanDjango(
     return [];
   }
 
-  for (const absPath of allFiles) {
+  // Build the list of relative file paths and cache file contents
+  const allRelFiles = allAbsFiles
+    .filter((abs) => !shouldExcludeFile(abs, ignore))
+    .map((abs) => path.relative(absDir, abs).replace(/\\/g, '/'));
+
+  const fileContentCache = new Map<string, string>();
+  for (const absPath of allAbsFiles) {
+    if (shouldExcludeFile(absPath, ignore)) continue;
+    const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
+    try {
+      const content = await readFile(absPath, 'utf-8');
+      fileContentCache.set(relPath, content);
+    } catch {
+      // Skip unreadable files
+    }
+  }
+
+  // Track include() mount points across all urls.py files
+  const allIncludeMounts: DjangoIncludeMount[] = [];
+
+  // First pass: scan urls.py files for routes + include mounts
+  for (const absPath of allAbsFiles) {
     if (shouldExcludeFile(absPath, ignore)) continue;
 
     const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
@@ -387,19 +510,70 @@ export async function scanDjango(
     // Only scan urls.py files for routes.
     if (!isUrlsFile(relPath)) continue;
 
-    let content: string;
-    try {
-      content = await readFile(absPath, 'utf-8');
-    } catch {
-      logger.warn(`Could not read: ${absPath}`);
-      continue;
-    }
+    const content = fileContentCache.get(relPath);
+    if (!content) continue;
 
-    const routes = await parseRoutesFromDjangoFile(content, relPath, authPatterns);
+    // Detect include() mounts
+    const includes = detectDjangoIncludes(content, relPath);
+    allIncludeMounts.push(...includes);
+
+    // Find views.py in the same directory for cross-file auth detection
+    const dir = path.dirname(relPath);
+    const viewsPath = path.join(dir, 'views.py').replace(/\\/g, '/');
+    const viewFileContent = fileContentCache.get(viewsPath);
+
+    // Parse routes with cross-file auth support
+    const routes = await parseRoutesFromDjangoFile(
+      content,
+      relPath,
+      authPatterns,
+      viewFileContent,
+    );
     allRoutes.push(...routes);
   }
 
-  const deduped = dedupRoutes(allRoutes);
+  // v0.3.1: Apply include() mount prefixes
+  // For each include mount, resolve the module to a file and prepend the prefix
+  // to all routes in that file.
+  const prefixedRoutes: Route[] = [];
+  for (const route of allRoutes) {
+    let prefixApplied = false;
+
+    for (const mount of allIncludeMounts) {
+      const includedFile = resolveDjangoModule(mount.modulePath, allRelFiles);
+      if (!includedFile) continue;
+      if (route.file !== includedFile) continue;
+
+      // Normalize the prefix
+      let prefix = mount.prefix;
+      if (prefix.startsWith('^')) prefix = prefix.slice(1);
+      if (prefix.endsWith('$')) prefix = prefix.slice(0, -1);
+      if (prefix.endsWith('/')) prefix = prefix.slice(0, -1);
+      prefix = ensureLeadingSlash(prefix);
+
+      // Don't double-apply
+      if (
+        route.path.startsWith(prefix + '/') ||
+        route.path === prefix
+      ) {
+        prefixedRoutes.push(route);
+        prefixApplied = true;
+        break;
+      }
+
+      const p = prefix;
+      const r = route.path.startsWith('/') ? route.path : `/${route.path}`;
+      prefixedRoutes.push({ ...route, path: `${p}${r}` });
+      prefixApplied = true;
+      break;
+    }
+
+    if (!prefixApplied) {
+      prefixedRoutes.push(route);
+    }
+  }
+
+  const deduped = dedupRoutes(prefixedRoutes);
 
   deduped.sort((a, b) => {
     if (a.file !== b.file) return a.file < b.file ? -1 : 1;

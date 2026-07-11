@@ -219,4 +219,67 @@ def validate_email(v):
     expect(routes).toHaveLength(1);
     expect(routes[0].path).toBe('/health');
   });
+
+  // ─── v0.3.1: include_router prefix application ────────────────────────
+
+  it('applies include_router prefix to routes (cross-file)', async () => {
+    const tmpDir = makeTmpDir();
+    const routesDir = path.join(tmpDir, 'routes');
+    mkdirSync(routesDir, { recursive: true });
+
+    // main.py — includes the router with a prefix
+    writeFileSync(
+      path.join(tmpDir, 'main.py'),
+      `from fastapi import FastAPI
+from routes.users import router
+
+app = FastAPI()
+app.include_router(router, prefix='/api/v1')
+`,
+    );
+
+    // routes/users.py — defines the router with routes
+    writeFileSync(
+      path.join(routesDir, 'users.py'),
+      `from fastapi import APIRouter
+
+router = APIRouter()
+
+@router.get('/users')
+async def get_users():
+    pass
+
+@router.post('/users')
+async def create_user():
+    pass
+`,
+    );
+
+    const routes = await scanFastAPI(tmpDir, [], DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(2);
+    // Both routes should have /api/v1 prefix applied
+    expect(routes[0].path).toBe('/api/v1/users');
+    expect(routes[1].path).toBe('/api/v1/users');
+  });
+
+  it('applies APIRouter constructor prefix to routes', async () => {
+    const tmpDir = makeTmpDir();
+    writeFileSync(
+      path.join(tmpDir, 'app.py'),
+      `from fastapi import FastAPI, APIRouter
+
+router = APIRouter(prefix='/api/v2')
+
+@router.get('/products')
+async def get_products():
+    pass
+`,
+    );
+
+    const routes = await scanFastAPI(tmpDir, [], DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].path).toBe('/api/v2/products');
+  });
 });
