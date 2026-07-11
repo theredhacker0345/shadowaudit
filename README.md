@@ -2,13 +2,14 @@
 
 > Static API security scanner — finds undocumented and unauthenticated routes before they reach production
 
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-Available-brightgreen?logo=github)](https://github.com/marketplace/actions/shadow-audit)
 [![npm version](https://badge.fury.io/js/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
 [![npm downloads](https://img.shields.io/npm/dt/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
 [![CI](https://github.com/darkmaster0345/shadow-Audit/actions/workflows/shadowaudit.yml/badge.svg)](https://github.com/darkmaster0345/shadow-Audit/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org/)
 
-🌐 **[Documentation & Demo →](https://darkmaster0345.github.io/shadow-Audit/)**
+🌐 **[Documentation & Demo →](https://darkmaster0345.github.io/shadow-Audit/)** · 🛒 **[GitHub Marketplace →](https://github.com/marketplace/actions/shadow-audit)**
 
 ## Installation
 
