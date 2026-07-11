@@ -466,6 +466,16 @@ npm run lint
 
 ---
 
+## Privacy & Network Access
+
+shadowaudit runs entirely locally — it reads your source files and OpenAPI spec on disk. **No code is uploaded, no telemetry is sent, no phone-home.**
+
+The **only** network call is when using the GitHub Action's PR comment bot (`post-comment: 'true'`), which posts the findings summary to the GitHub API (`api.github.com`) using `github.token`. This is the standard GitHub Actions pattern and uses your repo's own token — no external servers are contacted.
+
+**[Socket.dev audit](https://socket.dev/npm/package/shadowaudit):** ✅ Vulnerability 100/100 · ✅ Quality 100/100 · ✅ License 100/100
+
+---
+
 ## License
 
 MIT © Ubaid ur Rehman 2026
