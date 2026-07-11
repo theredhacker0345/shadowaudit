@@ -43,3 +43,10 @@ scripts/*.d.ts.map
 docs-site/.docusaurus/
 docs-site/build/
 docs-site/node_modules/
+
+# (the action runs dist/action.js when installed by users)
+!dist/
+
+# GitHub Action: dist/ MUST be committed for Marketplace
+# (the action runs dist/action.js when installed by users)
+!dist/

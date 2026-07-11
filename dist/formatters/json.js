@@ -1,0 +1,51 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.formatJson = formatJson;
+// Read version dynamically from package.json so formatters stay in sync
+// with the published version. resolveJsonModule is enabled in tsconfig.json.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const package_json_1 = require("../../package.json");
+const TOOL_VERSION = package_json_1.version;
+/**
+ * Maps a Finding to the JSON output shape used by the `--format json` output.
+ * Flattens the nested `route` sub-object into top-level fields for easier
+ * consumption by downstream tooling (CI dashboards, log aggregators).
+ */
+function findingToJson(finding) {
+    return {
+        severity: finding.severity,
+        method: finding.route.method,
+        path: finding.route.path,
+        file: finding.route.file,
+        line: finding.route.line,
+        hasAuth: finding.route.hasAuth,
+        reason: finding.reason,
+    };
+}
+/**
+ * Builds the JSON output string for `--format json`.
+ *
+ * Shape:
+ *   {
+ *     "scanMeta": { tool, version, timestamp, stats },
+ *     "findings": [{ severity, method, path, file, line, hasAuth, reason }],
+ *     "documentedRoutes": [{ method, path }]
+ *   }
+ *
+ * Indented with 2 spaces for human readability; safe to pipe through `jq`.
+ */
+function formatJson(result) {
+    const payload = {
+        scanMeta: {
+            tool: 'shadowaudit',
+            version: TOOL_VERSION,
+            timestamp: new Date().toISOString(),
+            stats: result.stats,
+        },
+        findings: result.findings.map(findingToJson),
+        documentedRoutes: result.documentedRoutes,
+    };
+    return JSON.stringify(payload, null, 2);
+}
+exports.default = formatJson;
+//# sourceMappingURL=json.js.map
