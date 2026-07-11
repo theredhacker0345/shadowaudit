@@ -56,7 +56,7 @@ export default function Home(): React.JSX.Element {
 <span style={{ color: '#4ADE80' }}>$ npm install -g shadowaudit</span>{'\n'}
 <span style={{ color: '#4ADE80' }}>$ shadowaudit --spec openapi.json --dir ./src</span>{'\n'}
 {'\n'}
-<span style={{ color: '#F8FAFC' }}>  shadowaudit v0.3.0 — Shadow API Scanner</span>{'\n'}
+<span style={{ color: '#F8FAFC' }}>  shadowaudit v0.4.0 — Shadow API Scanner</span>{'\n'}
 <span style={{ color: '#F8FAFC' }}>  ─────────────────────────────────────────</span>{'\n'}
 <span style={{ color: '#F8FAFC' }}>  Route              Severity    Auth</span>{'\n'}
 <span style={{ color: '#F8FAFC' }}>  ─────────────────────────────────────────</span>{'\n'}
@@ -119,8 +119,8 @@ export default function Home(): React.JSX.Element {
               <p className="featureBody">Posts a findings table directly on your pull request.</p>
             </div>
             <div className="featureCard">
-              <h3 className="featureTitle">Express · FastAPI · Django</h3>
-              <p className="featureBody">Framework auto-detection. More coming.</p>
+              <h3 className="featureTitle">Express · FastAPI · Django · Flask</h3>
+              <p className="featureBody">4 frameworks. Auto-detection. Auto-spec generation.</p>
             </div>
           </div>
         </div>

@@ -50,25 +50,38 @@ Add to `.github/workflows/security.yml`:
 
 shadowaudit has been tested against real production codebases to validate accuracy and guide the [roadmap](ROADMAP.md):
 
-### TryGhost/Ghost — production publishing platform
-
-Scanned Ghost's entire Express.js route layer:
+### TryGhost/Ghost — production publishing platform (Express.js)
 
 - **269 routes detected** across admin API, content API, members API, and webhooks
 - **235 routes correctly authenticated** (v0.3.0 AST-based detection catches custom `authAdminApi` middleware)
 - **0 `config.get()` false positives** (v0.3.0 object-name filtering eliminates these)
 - **34 routes legitimately public** (session, authentication, setup, webhooks — verified manually)
 
-### hagopj13/node-express-boilerplate
+### tiangolo/fastapi — FastAPI framework docs (FastAPI)
 
-Scanned a production-grade Express boilerplate:
+- **419 routes detected** across documentation source examples
+- All route patterns correctly parsed: `@app.get()`, `@router.post()`, path parameters, `Depends()` auth
+- **Auto-spec generation** tested: `--generate-spec` produces valid OpenAPI 3.0.3 from scanned routes
+
+### expressjs/express — Express framework examples (Express.js)
+
+- **58 routes detected** across 15+ example applications
+- Mount prefix reconciliation working: `USE /api/v1` and `USE /api/v2` correctly identified
+- Auth detection working: `POST /login` correctly flagged as `[auth]`
+
+### pallets/flask — Flask framework source (Flask)
+
+- **3 internal routes detected** in Flask's own source code
+- Flask `<param>` syntax correctly converted to `{param}`
+- Blueprint routes (`@bp.route()`) detected
+
+### hagopj13/node-express-boilerplate (Express.js)
 
 - **18 routes detected** across auth, user, and docs modules
 - **v0.2.1 `auth(` pattern fix** correctly detected auth on 6 user routes that v0.2.0 missed
 - **Mount prefix reconciliation** working for `app.use('/prefix', require('./router'))` pattern
-- Dynamic `forEach` mounting identified as v0.3.0 enhancement target
 
-These real-world tests directly shaped the [v0.3.0 roadmap](ROADMAP.md) — each limitation found is now a tracked improvement with priority and effort ratings.
+These real-world tests directly shaped the [roadmap](ROADMAP.md) — each limitation found is now a tracked improvement with priority and effort ratings.
 
 ---
 

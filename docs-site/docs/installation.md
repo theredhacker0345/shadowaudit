@@ -29,7 +29,7 @@ Verify the install:
 
 ```bash
 shadowaudit --version
-# 0.3.0
+# 0.4.0
 ```
 
 ## npx (no install)

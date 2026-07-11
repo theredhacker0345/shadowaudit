@@ -115,7 +115,7 @@ const config: Config = {
           ],
         },
       ],
-      copyright: `MIT Licensed · Free forever for open source · v0.3.0`,
+      copyright: `MIT Licensed · Free forever for open source · v0.4.0`,
     },
     prism: {
       theme: prismThemes.github,

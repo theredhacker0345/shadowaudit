@@ -2,18 +2,18 @@
 id: flask
 title: Flask
 sidebar_position: 4
-description: Flask framework support is coming soon to shadowaudit — track progress and request early access.
+description: shadowaudit scans Flask routes via @app.route() and @bp.route() decorator matching — detects path parameters, methods, and @login_required auth.
 ---
 
-# Flask
+# Flask scanner
 
-:::caution Coming Soon
-Flask scanner support is not yet implemented. We're tracking it as a future enhancement.
-:::
+shadowaudit's Flask scanner uses **regex-based decorator pattern matching** to extract route definitions from `.py` files.
 
-## Planned support
+## How it works
 
-shadowaudit will detect Flask route patterns:
+The scanner reads each `.py` file line-by-line and matches decorator patterns like `@app.route('/path')` and `@bp.route('/path')`. No Python runtime is required.
+
+## Detected patterns
 
 ### Pattern 1 — `@app.route()` decorator
 
@@ -26,29 +26,90 @@ app = Flask(__name__)
 def get_users():
     return []
 
-@app.route('/users/<id>', methods=['GET', 'POST'])
-def user(id):
-    pass
+@app.route('/products')
+def get_products():
+    return []
 ```
 
-### Pattern 2 — `Blueprint` routes
+### Pattern 2 — Blueprint routes
 
 ```python
 from flask import Blueprint
 
-bp = Blueprint('api', __name__, url_prefix='/api/v1')
+bp = Blueprint('api', __name__)
 
-@bp.route('/products')
-def list_products():
+@bp.route('/orders')
+def get_orders():
     pass
 ```
 
-## Track progress
+### Pattern 3 — Path parameters
 
-- ⭐ Star the [repo](https://github.com/darkmaster0345/shadow-Audit) to get notified
-- 💬 Open a [framework request issue](https://github.com/darkmaster0345/shadow-Audit/issues/new?assignees=&labels=enhancement%2Cframework&template=framework_request.md) to request early access
-- 🛠️ See [CONTRIBUTING.md](https://github.com/darkmaster0345/shadow-Audit/blob/main/CONTRIBUTING.md) if you'd like to implement the Flask scanner yourself
+Flask uses `<param>` syntax — converted to OpenAPI `{param}`:
 
-## Workaround
+```python
+@app.route('/users/<id>')
+def get_user(id):
+    pass
+# → GET /users/{id}
 
-Until Flask support ships, you can use the FastAPI scanner — it detects `@app.get()` / `@app.post()` decorator patterns which are similar to Flask's `@app.route()`. However, Flask's `<id>` path parameter syntax (vs FastAPI's `{id}`) won't be converted correctly.
+@app.route('/users/<int:user_id>/posts/<post_id>')
+def get_post(user_id, post_id):
+    pass
+# → GET /users/{user_id}/posts/{post_id}
+```
+
+### Pattern 4 — Multi-method routes
+
+```python
+@app.route('/items', methods=['GET', 'POST'])
+def items():
+    pass
+# → GET /items + POST /items (two routes generated)
+```
+
+## Example scan output
+
+```bash
+shadowaudit --dir ./src --spec openapi.json --framework flask
+```
+
+```
+[INFO] Running Flask route scanner...
+[✓] Found 12 Flask routes in ./src
+[INFO]   GET /users → app.py:8 [no auth]
+[INFO]   POST /users → app.py:11 [no auth]
+[INFO]   GET /admin → app.py:15 [auth]
+[INFO]   GET /health → app.py:20 [no auth]
+```
+
+## Auth detection
+
+shadowaudit detects Flask auth by scanning the decorator line and up to 10 lines below for auth patterns:
+
+```python
+from flask_login import login_required
+
+@app.route('/admin')
+@login_required
+def admin():
+    pass
+```
+
+### Hardcoded Flask auth patterns
+
+```
+@login_required       @permission_required    login_required
+permission_required   current_user            g.user
+session.get           jwt_required            token_required
+requires_auth         is_authenticated        check_auth
+authenticate          authorize
+```
+
+## Auto-detection
+
+Flask projects are auto-detected when `requirements.txt` or `pyproject.toml` contains `flask`.
+
+## Tested on
+
+Scanned `pallets/flask` (the Flask framework itself) — 3 internal routes detected correctly.
