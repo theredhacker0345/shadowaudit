@@ -1,0 +1,318 @@
+/**
+ * shadowaudit docs custom styles
+ */
+
+:root {
+  --shadowaudit-bg-dark: #0F172A;
+  --shadowaudit-bg-card: #1E293B;
+  --shadowaudit-accent: #DC2626;
+  --shadowaudit-text: #F8FAFC;
+  --shadowaudit-muted: #94A3B8;
+}
+
+/* Landing page hero */
+.heroSection {
+  background-color: var(--shadowaudit-bg-dark);
+  color: var(--shadowaudit-text);
+  min-height: 600px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 80px 24px;
+  text-align: center;
+}
+
+.heroTitle {
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1.15;
+  max-width: 900px;
+  margin: 0 0 24px 0;
+  letter-spacing: -0.02em;
+}
+
+.heroSubtitle {
+  font-size: 1.25rem;
+  font-weight: 400;
+  color: var(--shadowaudit-muted);
+  max-width: 700px;
+  margin: 0 0 40px 0;
+  line-height: 1.6;
+}
+
+.heroButtons {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 48px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.heroButtonPrimary {
+  background-color: var(--shadowaudit-accent);
+  color: white;
+  padding: 14px 28px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 1rem;
+  text-decoration: none;
+  transition: background-color 0.2s;
+  border: 2px solid var(--shadowaudit-accent);
+}
+
+.heroButtonPrimary:hover {
+  background-color: #B91C1C;
+  color: white;
+  text-decoration: none;
+}
+
+.heroButtonSecondary {
+  background-color: transparent;
+  color: var(--shadowaudit-text);
+  padding: 14px 28px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 1rem;
+  text-decoration: none;
+  border: 2px solid #475569;
+  transition: border-color 0.2s;
+}
+
+.heroButtonSecondary:hover {
+  border-color: var(--shadowaudit-text);
+  color: var(--shadowaudit-text);
+  text-decoration: none;
+}
+
+/* Terminal block */
+.terminalBlock {
+  background-color: #000;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 24px;
+  font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
+  font-size: 0.875rem;
+  text-align: left;
+  max-width: 700px;
+  width: 100%;
+  overflow-x: auto;
+  color: #E2E8F0;
+  line-height: 1.6;
+}
+
+.terminalPrompt {
+  color: #22C55E;
+}
+
+.terminalOutput {
+  color: #94A3B8;
+  white-space: pre;
+}
+
+/* Problem section */
+.problemSection {
+  background-color: var(--shadowaudit-bg-card);
+  padding: 80px 24px;
+}
+
+.problemHeader {
+  text-align: center;
+  color: var(--shadowaudit-text);
+  font-size: 2rem;
+  font-weight: 700;
+  margin-bottom: 48px;
+}
+
+.problemGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.problemCard {
+  background-color: #334155;
+  border-radius: 12px;
+  padding: 32px;
+  color: var(--shadowaudit-text);
+}
+
+.problemCardTitle {
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+  color: var(--shadowaudit-text);
+}
+
+.problemCardBody {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--shadowaudit-muted);
+}
+
+/* Features section */
+.featuresSection {
+  background-color: var(--shadowaudit-bg-dark);
+  padding: 80px 24px;
+}
+
+.featuresHeader {
+  text-align: center;
+  color: var(--shadowaudit-text);
+  font-size: 2rem;
+  font-weight: 700;
+  margin-bottom: 48px;
+}
+
+.featuresGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.featureCard {
+  background-color: var(--shadowaudit-bg-card);
+  border-radius: 12px;
+  padding: 28px;
+  border: 1px solid #334155;
+}
+
+.featureTitle {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: var(--shadowaudit-accent);
+}
+
+.featureBody {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--shadowaudit-muted);
+}
+
+/* Real world section */
+.realWorldSection {
+  background-color: var(--shadowaudit-bg-card);
+  padding: 80px 24px;
+  text-align: center;
+}
+
+.realWorldTitle {
+  color: var(--shadowaudit-text);
+  font-size: 2rem;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+
+.realWorldText {
+  color: var(--shadowaudit-muted);
+  font-size: 1.05rem;
+  max-width: 700px;
+  margin: 0 auto 24px;
+  line-height: 1.6;
+}
+
+.realWorldLink {
+  color: var(--shadowaudit-accent);
+  font-weight: 600;
+  text-decoration: none;
+  font-size: 1rem;
+}
+
+.realWorldLink:hover {
+  text-decoration: underline;
+}
+
+/* Install section */
+.installSection {
+  background-color: var(--shadowaudit-bg-dark);
+  padding: 80px 24px;
+  text-align: center;
+}
+
+.installTitle {
+  color: var(--shadowaudit-text);
+  font-size: 2rem;
+  font-weight: 700;
+  margin-bottom: 32px;
+}
+
+.installCode {
+  background-color: #000;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 16px 24px;
+  font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
+  font-size: 1rem;
+  color: #22C55E;
+  display: inline-block;
+  margin-bottom: 32px;
+}
+
+.installSteps {
+  max-width: 600px;
+  margin: 0 auto;
+  text-align: left;
+  color: var(--shadowaudit-text);
+}
+
+.installStep {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 20px;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.installStepNumber {
+  background-color: var(--shadowaudit-accent);
+  color: white;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.875rem;
+  flex-shrink: 0;
+}
+
+/* Footer */
+.landingFooter {
+  background-color: var(--shadowaudit-bg-dark);
+  padding: 40px 24px;
+  text-align: center;
+  color: var(--shadowaudit-muted);
+  font-size: 0.9rem;
+  border-top: 1px solid #1E293B;
+}
+
+/* Mobile responsive */
+@media (max-width: 768px) {
+  .heroTitle {
+    font-size: 2rem;
+  }
+  .heroSubtitle {
+    font-size: 1rem;
+  }
+  .heroButtons {
+    flex-direction: column;
+    width: 100%;
+    max-width: 300px;
+  }
+  .heroButtonPrimary,
+  .heroButtonSecondary {
+    width: 100%;
+    text-align: center;
+  }
+  .problemGrid,
+  .featuresGrid {
+    grid-template-columns: 1fr;
+  }
+}

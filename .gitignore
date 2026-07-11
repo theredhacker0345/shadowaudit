@@ -38,3 +38,8 @@ scripts/*.js
 scripts/*.js.map
 scripts/*.d.ts
 scripts/*.d.ts.map
+
+# Docusaurus build artifacts
+docs-site/.docusaurus/
+docs-site/build/
+docs-site/node_modules/

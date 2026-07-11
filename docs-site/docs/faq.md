@@ -1,0 +1,127 @@
+---
+id: faq
+title: FAQ
+sidebar_position: 10
+description: Frequently asked questions about shadowaudit — the shadow API scanner CLI for finding undocumented API routes.
+---
+
+# Frequently Asked Questions
+
+## Does shadowaudit require an OpenAPI spec?
+
+**Yes** for delta comparison (finding undocumented routes), but you can run shadowaudit without a spec to just list all routes in your codebase:
+
+```bash
+# Just list routes — no spec comparison
+shadowaudit --dir ./src --framework express
+```
+
+We're also building auto-spec generation (infer the spec from your code). Track it at [GitHub issues](https://github.com/darkmaster0345/shadow-Audit/issues).
+
+---
+
+## Does it work on monorepos?
+
+**Yes.** Point `--dir` at any subdirectory:
+
+```bash
+shadowaudit --dir ./packages/api/src --spec ./packages/api/openapi.json
+```
+
+For multi-service repos, run shadowaudit multiple times — once per service:
+
+```bash
+shadowaudit --dir ./packages/api/src --spec ./packages/api/openapi.json --format sarif > api.sarif
+shadowaudit --dir ./packages/auth/src --spec ./packages/auth/openapi.json --format sarif > auth.sarif
+```
+
+---
+
+## What's the difference between CRITICAL and HIGH?
+
+| Severity | Condition | CI behavior |
+|----------|-----------|-------------|
+| **CRITICAL** | Undocumented route + no auth middleware detected | Pipeline **fails** by default |
+| **HIGH** | Undocumented route + auth middleware present | Pipeline passes (review recommended) |
+| **INFO** | Informational finding | Pipeline passes |
+
+Use `--fail-on` to control which severities fail the pipeline:
+
+```bash
+# Default — fail on CRITICAL only
+shadowaudit --fail-on critical
+
+# Stricter — fail on CRITICAL or HIGH
+shadowaudit --fail-on high
+
+# Strictest — fail on any finding
+shadowaudit --fail-on info
+```
+
+---
+
+## Is it free?
+
+**Fully free and MIT licensed.** No license keys, no rate limits, no telemetry, no phone-home. The source code is on [GitHub](https://github.com/darkmaster0345/shadow-Audit).
+
+If shadowaudit helps you, consider [sponsoring the project](https://github.com/sponsors/darkmaster0345) to support development.
+
+---
+
+## How is this different from Snyk or 42Crunch?
+
+| Tool | What it does | What it misses |
+|------|-------------|----------------|
+| **Snyk** | Finds dependency vulnerabilities (CVEs in npm packages) | Routes that exist in code but aren't in your spec |
+| **42Crunch** | Validates documented APIs against spec (rate limits, params) | Routes that aren't documented at all |
+| **shadowaudit** | Finds routes in code that are NOT in your spec | Dependency vulnerabilities |
+
+They're complementary — Snyk finds vulnerable dependencies, 42Crunch validates your spec, and shadowaudit finds the routes those tools never see.
+
+---
+
+## Does it send my code anywhere?
+
+**No.** shadowaudit runs entirely locally — it reads your source files and OpenAPI spec on disk. No code is uploaded, no telemetry is sent, no phone-home.
+
+The only network call is when you use the GitHub Action's PR comment bot, which posts the findings summary to the GitHub API (using `github.token`).
+
+---
+
+## What languages and frameworks are supported?
+
+| Framework | Language | Status |
+|-----------|----------|--------|
+| Express.js | JavaScript / TypeScript | ✅ Full support |
+| FastAPI | Python | ✅ Full support |
+| Django | Python | ✅ Full support |
+| Flask | Python | 🚧 Coming soon |
+| Koa | JavaScript | 🚧 Planned |
+| NestJS | TypeScript | 🚧 Planned |
+
+Request a framework [here](https://github.com/darkmaster0345/shadow-Audit/issues/new?assignees=&labels=enhancement%2Cframework&template=framework_request.md).
+
+---
+
+## Can I use it in pre-commit hooks?
+
+**Yes.** Add to your `.pre-commit-config.yaml`:
+
+```yaml
+- repo: local
+  hooks:
+    - id: shadowaudit
+      name: shadowaudit
+      entry: shadowaudit --dir ./src --spec openapi.json --fail-on critical
+      language: system
+      files: \.(js|ts|py)$
+      pass_filenames: false
+```
+
+---
+
+## How do I report a bug or request a feature?
+
+- 🐛 [Report a bug](https://github.com/darkmaster0345/shadow-Audit/issues/new?template=bug_report.md)
+- ✨ [Request a feature](https://github.com/darkmaster0345/shadow-Audit/issues/new?template=feature_request.md)
+- 🚀 [Request a framework](https://github.com/darkmaster0345/shadow-Audit/issues/new?template=framework_request.md)

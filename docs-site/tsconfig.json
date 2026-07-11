@@ -1,0 +1,13 @@
+{
+  "extends": "@docusaurus/tsconfig",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "jsx": "react-jsx",
+    "lib": ["DOM", "ES2020"],
+    "types": ["@docusaurus/module-type-aliases", "@docusaurus/types", "node"]
+  },
+  "include": ["src/", "docusaurus.config.ts", "sidebars.ts"]
+}
