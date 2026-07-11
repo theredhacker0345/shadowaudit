@@ -396,12 +396,16 @@ shadowaudit --dir ./src --spec ./openapi.json --fail-on critical
 shadowaudit/
 ├── src/
 │   ├── index.ts              # CLI entry point
+│   ├── action.ts             # GitHub Action entry point
 │   ├── config.ts             # cosmiconfig loader (CLI flags + .shadowaudit.yml)
 │   ├── comparator.ts         # Delta comparator (route diffing + severity scoring)
 │   ├── types.ts              # Shared TypeScript interfaces
 │   ├── scanners/
-│   │   ├── express.ts        # Express.js route extractor (Babel AST)
-│   │   └── auth.ts           # Auth middleware detector
+│   │   ├── express.ts        # Express.js route extractor (Babel AST + mount prefixes)
+│   │   ├── fastapi.ts        # FastAPI route extractor (decorators + include_router)
+│   │   ├── django.ts         # Django route extractor (path() + include() + cross-file auth)
+│   │   ├── flask.ts          # Flask route extractor (@app.route + methods=)
+│   │   └── auth.ts           # Auth middleware detector (AST + string-based)
 │   ├── parsers/
 │   │   └── spec.ts           # OpenAPI 3.x / Swagger 2.0 parser
 │   ├── formatters/
@@ -409,20 +413,37 @@ shadowaudit/
 │   │   ├── json.ts           # JSON output
 │   │   ├── sarif.ts          # SARIF 2.1.0 output
 │   │   └── index.ts          # Formatter dispatcher
+│   ├── generators/
+│   │   └── spec.ts           # Auto-spec generation (--generate-spec)
+│   ├── github/
+│   │   └── comment.ts        # PR comment bot
 │   └── utils/
 │       └── logger.ts         # Colored console output
-├── tests/
+├── tests/                    # 105 tests across 13 files
 │   ├── config.test.ts
 │   ├── comparator.test.ts
 │   ├── scanners/
 │   │   ├── express.test.ts
+│   │   ├── fastapi.test.ts
+│   │   ├── django.test.ts
+│   │   ├── flask.test.ts
 │   │   └── auth.test.ts
 │   ├── parsers/
 │   │   └── spec.test.ts
-│   └── formatters/
-│       ├── table.test.ts
-│       └── sarif.test.ts
-├── .github/workflows/ci.yml
+│   ├── generators/
+│   │   └── spec.test.ts
+│   ├── formatters/
+│   │   ├── table.test.ts
+│   │   └── sarif.test.ts
+│   └── github/
+│       └── comment.test.ts
+├── docs-site/                # Docusaurus v3 documentation site
+├── .github/workflows/
+│   ├── shadowaudit.yml       # CI: build + test + self-scan
+│   └── deploy-docs.yml       # Docs auto-deploy to GitHub Pages
+├── action.yml                # GitHub Marketplace Action definition
+├── ROADMAP.md                # v0.5.0 → v1.0.0 roadmap
+├── CONTRIBUTING.md           # How to add framework scanners
 ├── package.json
 ├── tsconfig.json
 ├── LICENSE
@@ -440,7 +461,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (45 tests across 8 test files)
+# Run tests (105 tests across 13 test files)
 npm test
 
 # Run in dev mode
