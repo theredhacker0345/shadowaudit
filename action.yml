@@ -1,4 +1,4 @@
-name: 'shadowaudit'
+name: 'shadow-audit'
 description: 'Static API security scanner — detects undocumented and unauthenticated routes before they reach production'
 author: 'Ubaid ur Rehman'
 
