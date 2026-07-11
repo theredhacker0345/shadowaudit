@@ -28,6 +28,7 @@ import { logger } from './utils/logger';
 import { scanExpress } from './scanners/express';
 import { scanFastAPI } from './scanners/fastapi';
 import { scanDjango } from './scanners/django';
+import { scanFlask } from './scanners/flask';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
 import { runFormatter } from './formatters/index';
@@ -63,7 +64,7 @@ const DEFAULT_IGNORE: string[] = ['node_modules', 'dist', '.git', 'coverage'];
  */
 async function detectFramework(
   dir: string,
-): Promise<'express' | 'fastapi' | 'django' | null> {
+): Promise<'express' | 'fastapi' | 'django' | 'flask' | null> {
   const pkgJsonPath = path.join(dir, 'package.json');
   if (fs.existsSync(pkgJsonPath)) {
     return 'express';
@@ -75,6 +76,7 @@ async function detectFramework(
       const req = fs.readFileSync(reqPath, 'utf-8').toLowerCase();
       if (req.includes('fastapi')) return 'fastapi';
       if (req.includes('django')) return 'django';
+      if (req.includes('flask')) return 'flask';
     } catch {
       // ignore read errors — fall through to pyproject.toml
     }
@@ -86,6 +88,7 @@ async function detectFramework(
       const toml = fs.readFileSync(pyprojectPath, 'utf-8').toLowerCase();
       if (toml.includes('fastapi')) return 'fastapi';
       if (toml.includes('django')) return 'django';
+      if (toml.includes('flask')) return 'flask';
     } catch {
       // ignore read errors
     }
@@ -207,6 +210,16 @@ async function runAction(): Promise<void> {
     );
     logger.success(
       `Found ${scannedRoutes.length} Django routes in ${config.dir}`,
+    );
+  } else if (framework === 'flask') {
+    logger.info('Running Flask route scanner...');
+    scannedRoutes = await scanFlask(
+      config.dir!,
+      config.ignore!,
+      config.authPatterns!,
+    );
+    logger.success(
+      `Found ${scannedRoutes.length} Flask routes in ${config.dir}`,
     );
   }
 

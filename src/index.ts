@@ -10,9 +10,11 @@ import { loadConfig } from './config';
 import { scanExpress } from './scanners/express';
 import { scanFastAPI } from './scanners/fastapi';
 import { scanDjango } from './scanners/django';
+import { scanFlask } from './scanners/flask';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
 import { runFormatter } from './formatters/index';
+import { generateSpec } from './generators/spec';
 import { Config, Route } from './types';
 
 const program = new Command();
@@ -25,7 +27,8 @@ program
   .option('--spec <path>', 'Path to OpenAPI/Swagger spec file')
   .option('--format <type>', 'Output format: table, json, sarif')
   .option('--fail-on <level>', 'Fail CI pipeline on: critical, high, info')
-  .option('--framework <name>', 'Force framework: express, fastapi, django');
+  .option('--framework <name>', 'Force framework: express, fastapi, django, flask')
+  .option('--generate-spec', 'Generate OpenAPI spec from scanned routes (no comparison)');
 
 /**
  * Auto-detects the web framework of a project by inspecting dependency
@@ -45,7 +48,7 @@ program
  */
 async function detectFramework(
   dir: string,
-): Promise<'express' | 'fastapi' | 'django' | null> {
+): Promise<'express' | 'fastapi' | 'django' | 'flask' | null> {
   const pkgJsonPath = path.join(dir, 'package.json');
   if (fs.existsSync(pkgJsonPath)) {
     return 'express';
@@ -57,6 +60,7 @@ async function detectFramework(
       const req = fs.readFileSync(reqPath, 'utf-8').toLowerCase();
       if (req.includes('fastapi')) return 'fastapi';
       if (req.includes('django')) return 'django';
+      if (req.includes('flask')) return 'flask';
     } catch {
       // ignore read errors — fall through to pyproject.toml
     }
@@ -68,6 +72,7 @@ async function detectFramework(
       const toml = fs.readFileSync(pyprojectPath, 'utf-8').toLowerCase();
       if (toml.includes('fastapi')) return 'fastapi';
       if (toml.includes('django')) return 'django';
+      if (toml.includes('flask')) return 'flask';
     } catch {
       // ignore read errors
     }
@@ -201,6 +206,30 @@ async function main(): Promise<void> {
         `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
       );
     });
+  } else if (framework === 'flask') {
+    logger.info('Running Flask route scanner...');
+    scannedRoutes = await scanFlask(
+      config.dir!,
+      config.ignore!,
+      config.authPatterns!,
+    );
+    logger.success(
+      `Found ${scannedRoutes.length} Flask routes in ${config.dir}`,
+    );
+    scannedRoutes.forEach((r) => {
+      const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
+      logger.info(
+        `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
+      );
+    });
+  }
+
+  // v0.4.0: Auto-spec generation — generate OpenAPI spec from scanned routes
+  if (options.generateSpec) {
+    logger.info('Generating OpenAPI spec from scanned routes...');
+    const spec = generateSpec(scannedRoutes, 'shadowaudit Generated API', PKG_VERSION);
+    console.log(spec);
+    process.exit(0);
   }
 
   if (!config.spec) {

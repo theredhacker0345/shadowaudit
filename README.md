@@ -3,9 +3,12 @@
 > Static API security scanner — finds undocumented and unauthenticated routes before they reach production
 
 [![npm version](https://badge.fury.io/js/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
+[![npm downloads](https://img.shields.io/npm/dt/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
 [![CI](https://github.com/darkmaster0345/shadow-Audit/actions/workflows/shadowaudit.yml/badge.svg)](https://github.com/darkmaster0345/shadow-Audit/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org/)
+
+🌐 **[Documentation & Demo →](https://darkmaster0345.github.io/shadow-Audit/)**
 
 ## Installation
 
@@ -21,12 +24,22 @@ npm install -g shadowaudit
 npx shadowaudit --dir ./src --spec ./openapi.json
 ```
 
+### Auto-generate an OpenAPI spec (new!)
+
+Don't have a spec yet? Generate one from your code:
+
+```bash
+shadowaudit --dir ./src --framework express --generate-spec > openapi.json
+```
+
+Then review the generated spec, fill in response schemas, and use it for delta comparison.
+
 ### GitHub Action
 
 Add to `.github/workflows/security.yml`:
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v0.3.0
+- uses: darkmaster0345/shadow-Audit@v0.4.0
   with:
     dir: './src'
     spec: './openapi.json'
@@ -88,8 +101,9 @@ Developers spin up quick test endpoints and forget to remove them. These **shado
 ## Supported Frameworks
 
 - **Express.js** ✅ (AST-based route extraction via Babel, mount prefix reconciliation, auth detection)
-- **FastAPI** ✅ (decorator-based route extraction, `Depends()` auth detection, framework auto-detection)
-- **Django** ✅ (`path()`/`re_path()`/`url()` extraction, DRF router support, Django auth patterns)
+- **FastAPI** ✅ (decorator-based route extraction, `Depends()` auth detection, `include_router` prefix reconciliation)
+- **Django** ✅ (`path()`/`re_path()`/`url()` extraction, DRF router support, `include()` prefix reconciliation, cross-file auth via `views.py`)
+- **Flask** ✅ (`@app.route()` / `@bp.route()` decorator extraction, `methods=` multi-method, `@login_required` auth detection)
 
 ---
 
