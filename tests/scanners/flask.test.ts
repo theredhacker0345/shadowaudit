@@ -172,4 +172,50 @@ def public():
     expect(routes).toHaveLength(1);
     expect(routes[0].path).toBe('/real');
   });
+
+  // ─── v0.5.1: Regression tests for BUG 2 ──────────────────────────────
+
+  it('detects methods=(tuple) syntax (BUG 2 regression)', async () => {
+    const code = `
+@blueprint.route('/api/articles', methods=('GET',))
+def get_articles():
+    pass
+
+@blueprint.route('/api/articles', methods=('POST',))
+def create_article():
+    pass
+
+@blueprint.route('/api/articles/<slug>', methods=('PUT',))
+def update_article(slug):
+    pass
+
+@blueprint.route('/api/articles/<slug>', methods=('DELETE',))
+def delete_article(slug):
+    pass
+`;
+    const routes = await parseRoutesFromFlask(code, 'app.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(4);
+    expect(routes[0].method).toBe('GET');
+    expect(routes[0].path).toBe('/api/articles');
+    expect(routes[1].method).toBe('POST');
+    expect(routes[1].path).toBe('/api/articles');
+    expect(routes[2].method).toBe('PUT');
+    expect(routes[2].path).toBe('/api/articles/{slug}');
+    expect(routes[3].method).toBe('DELETE');
+    expect(routes[3].path).toBe('/api/articles/{slug}');
+  });
+
+  it('detects methods=(tuple) with multiple methods (BUG 2 regression)', async () => {
+    const code = `
+@app.route('/items', methods=('GET', 'POST', 'DELETE'))
+def items():
+    pass
+`;
+    const routes = await parseRoutesFromFlask(code, 'app.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(3);
+    const methods = routes.map((r) => r.method).sort();
+    expect(methods).toEqual(['DELETE', 'GET', 'POST']);
+  });
 });

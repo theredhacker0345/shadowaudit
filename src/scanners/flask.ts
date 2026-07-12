@@ -56,14 +56,18 @@ const FLASK_ROUTE_REGEX =
   /^(\s*)@(\w+)\.route\s*\(\s*['"](.*?)['"]/;
 
 /**
- * Matches the `methods=` parameter in Flask route decorators:
- *   methods=['GET', 'POST']
- *   methods=["GET", "POST"]
+ * Matches the `methods=` parameter in Flask route decorators.
+ * v0.5.1: Fixed BUG 2 — now matches BOTH list and tuple syntax:
+ *   methods=['GET', 'POST']     (list with square brackets)
+ *   methods=("GET", "POST")     (tuple with parens)
+ *   methods=('GET',)            (single-item tuple with trailing comma)
+ *   methods=["GET", "POST"]     (list with double quotes)
  *
  * Returns an array of method strings if found, null otherwise.
  */
 function extractMethods(line: string): string[] | null {
-  const methodsMatch = line.match(/methods\s*=\s*\[([^\]]+)\]/);
+  // Match methods=[...] (list) OR methods=(...) (tuple)
+  const methodsMatch = line.match(/methods\s*=\s*[\[\(]([^\]\)]+)[\]\)]/);
   if (!methodsMatch) return null;
 
   const methodsStr = methodsMatch[1];

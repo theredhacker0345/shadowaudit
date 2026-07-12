@@ -150,4 +150,34 @@ describe('extractSpecPrefixes', () => {
 
     expect(prefixes).toEqual({});
   });
+
+  // ─── v0.5.1: Regression test for BUG 4 ───────────────────────────────
+
+  it('empty spec paths:{} flags all routes as undocumented (BUG 4)', () => {
+    const scannedRoutes = [
+      route('GET', '/users', 'r.ts', 1, false),
+      route('POST', '/users', 'r.ts', 2, false),
+    ];
+    // Empty paths = 0 documented routes, but spec WAS provided (hasSpec=true)
+    const documentedRoutes: DocumentedRoute[] = [];
+
+    const result = compareRoutes(scannedRoutes, documentedRoutes, {}, true);
+
+    expect(result.undocumentedRoutes).toHaveLength(2);
+    expect(result.findings).toHaveLength(2);
+    expect(result.stats.undocumented).toBe(2);
+    expect(result.stats.critical).toBe(2);
+  });
+
+  it('no spec provided (hasSpec=false) returns 0 findings (BUG 4 safety net)', () => {
+    const scannedRoutes = [
+      route('GET', '/users', 'r.ts', 1, false),
+    ];
+
+    // hasSpec=false → safety net fires
+    const result = compareRoutes(scannedRoutes, [], {}, false);
+
+    expect(result.undocumentedRoutes).toHaveLength(0);
+    expect(result.findings).toHaveLength(0);
+  });
 });

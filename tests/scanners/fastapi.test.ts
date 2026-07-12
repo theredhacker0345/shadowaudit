@@ -325,4 +325,33 @@ async def health():
     expect(routes).toHaveLength(1);
     expect(routes[0].method).toBe('GET');
   });
+
+  // ─── v0.5.1: Regression tests for BUG 3 ──────────────────────────────
+
+  it('api_route siblings do not leak auth (BUG 3 regression)', async () => {
+    const code = `
+@app.api_route('/multi', methods=['GET', 'POST', 'DELETE'])
+async def multi_handler():
+    pass
+
+@app.api_route('/single')
+async def single_handler():
+    pass
+
+@app.api_route('/with-auth', methods=['PUT', 'PATCH'])
+async def auth_handler(token: str = Depends(verify_token)):
+    pass
+`;
+    const routes = await parseRoutesFromPython(code, 'app.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(6);
+    // /multi and /single have NO auth
+    const multiRoutes = routes.filter((r) => r.path === '/multi');
+    expect(multiRoutes.every((r) => r.hasAuth === false)).toBe(true);
+    const singleRoute = routes.filter((r) => r.path === '/single');
+    expect(singleRoute.every((r) => r.hasAuth === false)).toBe(true);
+    // /with-auth HAS auth
+    const authRoutes = routes.filter((r) => r.path === '/with-auth');
+    expect(authRoutes.every((r) => r.hasAuth === true)).toBe(true);
+  });
 });

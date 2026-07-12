@@ -110,15 +110,13 @@ async function main(): Promise<void> {
     }
   }
 
-  // For machine-readable formats (json, sarif), redirect all human-readable
-  // console.log output to stderr so stdout contains ONLY the JSON/SARIF
-  // payload. This lets users pipe `| jq` cleanly. The original console.log
-  // is restored before runFormatter prints the structured output.
+  // For machine-readable formats (json, sarif, generate-spec), redirect all
+  // human-readable console.log output to stderr so stdout contains ONLY the
+  // structured output. This lets users pipe `| jq` cleanly.
   //
-  // We check the CLI flag directly (before loadConfig) because loadConfig
-  // and the spec parser themselves emit logger.info lines to stdout.
+  // v0.5.1: Added --generate-spec to the redirect list (BUG 1 fix).
   const isMachineReadable =
-    options.format === 'json' || options.format === 'sarif';
+    options.format === 'json' || options.format === 'sarif' || options.generateSpec === true;
   const origConsoleLog = console.log;
   if (isMachineReadable) {
     console.log = (...args: unknown[]) => console.error(...args);
@@ -225,9 +223,13 @@ async function main(): Promise<void> {
   }
 
   // v0.4.0: Auto-spec generation — generate OpenAPI spec from scanned routes
+  // v0.5.1: Fix BUG 1 — restore console.log before outputting spec JSON
+  // so log lines go to stderr and only the spec goes to stdout.
   if (options.generateSpec) {
     logger.info('Generating OpenAPI spec from scanned routes...');
     const spec = generateSpec(scannedRoutes, 'shadowaudit Generated API', PKG_VERSION);
+    // Restore console.log so spec JSON goes to real stdout
+    console.log = origConsoleLog;
     console.log(spec);
     process.exit(0);
   }

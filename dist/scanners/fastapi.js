@@ -170,7 +170,11 @@ function detectPythonAuth(lines, decoratorLine, authPatterns) {
         // The first line (i === startIdx) is THIS route's decorator — keep it
         // (it may contain inline `dependencies=[Depends(...)]`). Subsequent
         // decorator lines belong to sibling routes — strip them.
-        if (i !== startIdx && DECORATOR_REGEX.test(line)) {
+        //
+        // v0.5.1: Fix BUG 3 — also check API_ROUTE_REGEX so @app.api_route()
+        // siblings don't leak Depends() into the current route's auth window.
+        if (i !== startIdx &&
+            (DECORATOR_REGEX.test(line) || API_ROUTE_REGEX.test(line))) {
             // Once we hit a sibling decorator, stop scanning — everything after
             // belongs to the sibling's function, not this route.
             break;

@@ -43,14 +43,14 @@ export declare function extractSpecPrefixes(specRaw: unknown): SpecPrefixes;
  *        - HIGH     if hasAuth === true  (undocumented but at least gated)
  *   E. Build ComparisonResult with stats and return.
  *
- * BUG 5 FIX: When no spec is provided (documentedRoutes is empty), the
- * comparator returns an empty findings array rather than flagging every
- * route as undocumented. The "no spec" state is handled by the caller
- * (index.ts / action.ts) which skips the comparison entirely. But as a
- * safety net, if documentedRoutes IS empty, we return 0 findings —
- * treating "no spec" as "everything is documented" is safer than treating
- * it as "everything is undocumented" for the CI exit-code logic.
+ * v0.5.1: Fixed BUG 4 — the safety net that returns 0 findings when
+ * documentedRoutes is empty was also firing for legitimate specs with
+ * empty paths (paths:{}). Now the caller (index.ts/action.ts) passes
+ * an explicit `hasSpec` flag to distinguish:
+ *   - No spec file provided → hasSpec=false → safety net fires (0 findings)
+ *   - Spec file with empty paths:{} → hasSpec=true → all routes flagged
+ *     as undocumented (correct behavior)
  */
-export declare function compareRoutes(scannedRoutes: Route[], documentedRoutes: DocumentedRoute[], options?: CompareOptions): ComparisonResult;
+export declare function compareRoutes(scannedRoutes: Route[], documentedRoutes: DocumentedRoute[], options?: CompareOptions, hasSpec?: boolean): ComparisonResult;
 export default compareRoutes;
 //# sourceMappingURL=comparator.d.ts.map

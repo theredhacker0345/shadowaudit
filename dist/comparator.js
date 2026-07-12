@@ -118,21 +118,18 @@ function scannedKey(route) {
  *        - HIGH     if hasAuth === true  (undocumented but at least gated)
  *   E. Build ComparisonResult with stats and return.
  *
- * BUG 5 FIX: When no spec is provided (documentedRoutes is empty), the
- * comparator returns an empty findings array rather than flagging every
- * route as undocumented. The "no spec" state is handled by the caller
- * (index.ts / action.ts) which skips the comparison entirely. But as a
- * safety net, if documentedRoutes IS empty, we return 0 findings —
- * treating "no spec" as "everything is documented" is safer than treating
- * it as "everything is undocumented" for the CI exit-code logic.
+ * v0.5.1: Fixed BUG 4 — the safety net that returns 0 findings when
+ * documentedRoutes is empty was also firing for legitimate specs with
+ * empty paths (paths:{}). Now the caller (index.ts/action.ts) passes
+ * an explicit `hasSpec` flag to distinguish:
+ *   - No spec file provided → hasSpec=false → safety net fires (0 findings)
+ *   - Spec file with empty paths:{} → hasSpec=true → all routes flagged
+ *     as undocumented (correct behavior)
  */
-function compareRoutes(scannedRoutes, documentedRoutes, options = {}) {
-    // BUG 5 FIX — No spec provided → no findings.
-    // When documentedRoutes is empty, we can't determine what's undocumented.
-    // Return 0 findings so the CI pipeline doesn't fail on every route.
-    // The caller should skip comparison entirely when no spec is provided,
-    // but this is the safety net.
-    if (documentedRoutes.length === 0) {
+function compareRoutes(scannedRoutes, documentedRoutes, options = {}, hasSpec = true) {
+    // Safety net — only fires when NO spec was provided (not when spec has
+    // empty paths). v0.5.1: Added hasSpec parameter to distinguish.
+    if (!hasSpec) {
         const useCount = scannedRoutes.filter((r) => r.method.toUpperCase() === 'USE').length;
         const consideredCount = scannedRoutes.length - useCount;
         return {

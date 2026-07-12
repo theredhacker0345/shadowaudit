@@ -228,15 +228,16 @@ async function runAction() {
     // STEP 2 — Compare against spec (if provided)
     let result;
     if (!config.spec) {
-        logger_1.logger.warn('No spec file provided — every scanned route is undocumented by definition.');
-        // Build a result with all routes as undocumented (no spec to compare
-        // against). We synthesize an empty documentedRoutes array.
-        result = (0, comparator_1.compareRoutes)(scannedRoutes, []);
+        logger_1.logger.warn('No spec file provided — skipping delta comparison.');
+        // No spec → use safety net (hasSpec=false → 0 findings)
+        result = (0, comparator_1.compareRoutes)(scannedRoutes, [], {}, false);
     }
     else {
         const rawSpec = await (0, spec_1.parseSpecRaw)(config.spec);
         const documentedRoutes = await (0, spec_1.parseSpec)(config.spec);
         const prefixes = rawSpec ? (0, comparator_1.extractSpecPrefixes)(rawSpec) : {};
+        // Spec provided → hasSpec=true (default). Even if paths:{} returns [],
+        // all routes should be flagged as undocumented.
         result = (0, comparator_1.compareRoutes)(scannedRoutes, documentedRoutes, {
             specBasePath: prefixes.basePath,
             specServerPrefix: prefixes.serverPrefix,
