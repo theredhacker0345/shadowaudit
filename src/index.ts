@@ -255,18 +255,7 @@ async function main(): Promise<void> {
   logger.info(`Undocumented         : ${result.stats.undocumented}`);
   logger.info('─'.repeat(50));
 
-  // Render the full findings report via the configured formatter
-  // (table | json | sarif). Replaces the old one-line findings summary.
-  // Restore console.log first so JSON/SARIF output goes to real stdout.
-  if (isMachineReadable) {
-    console.log = origConsoleLog;
-  }
-  runFormatter(result, config);
-
-  // Exit code logic — fail the CI pipeline if findings breach the threshold.
-  //   fail-on=critical → exit 1 if any CRITICAL findings
-  //   fail-on=high     → exit 1 if any CRITICAL or HIGH findings
-  //   fail-on=info     → exit 1 if any findings at all
+  // v0.5.0: Calculate exit code BEFORE formatting so JSON output includes it
   let shouldFail = false;
   if (config.failOn === 'critical' && result.stats.critical > 0) {
     shouldFail = true;
@@ -278,8 +267,17 @@ async function main(): Promise<void> {
   } else if (config.failOn === 'info' && result.findings.length > 0) {
     shouldFail = true;
   }
+  const exitCode = shouldFail ? 1 : 0;
 
-  process.exit(shouldFail ? 1 : 0);
+  // Render the full findings report via the configured formatter
+  // (table | json | sarif). Replaces the old one-line findings summary.
+  // Restore console.log first so JSON/SARIF output goes to real stdout.
+  if (isMachineReadable) {
+    console.log = origConsoleLog;
+  }
+  runFormatter(result, config, exitCode);
+
+  process.exit(exitCode);
 }
 
 main();

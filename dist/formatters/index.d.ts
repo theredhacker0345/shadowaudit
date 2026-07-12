@@ -11,7 +11,7 @@ import { ComparisonResult, Config } from '../types';
  * JSON and SARIF return strings, so we console.log them here to keep the
  * call site in main() uniform.
  */
-export declare function runFormatter(result: ComparisonResult, config: Config): void;
+export declare function runFormatter(result: ComparisonResult, config: Config, exitCode?: number): void;
 export { formatTable } from './table';
 export { formatJson } from './json';
 export { formatSarif } from './sarif';

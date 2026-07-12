@@ -243,17 +243,7 @@ async function main() {
     logger_1.logger.info(`Documented           : ${result.stats.documented}`);
     logger_1.logger.info(`Undocumented         : ${result.stats.undocumented}`);
     logger_1.logger.info('─'.repeat(50));
-    // Render the full findings report via the configured formatter
-    // (table | json | sarif). Replaces the old one-line findings summary.
-    // Restore console.log first so JSON/SARIF output goes to real stdout.
-    if (isMachineReadable) {
-        console.log = origConsoleLog;
-    }
-    (0, index_1.runFormatter)(result, config);
-    // Exit code logic — fail the CI pipeline if findings breach the threshold.
-    //   fail-on=critical → exit 1 if any CRITICAL findings
-    //   fail-on=high     → exit 1 if any CRITICAL or HIGH findings
-    //   fail-on=info     → exit 1 if any findings at all
+    // v0.5.0: Calculate exit code BEFORE formatting so JSON output includes it
     let shouldFail = false;
     if (config.failOn === 'critical' && result.stats.critical > 0) {
         shouldFail = true;
@@ -265,7 +255,15 @@ async function main() {
     else if (config.failOn === 'info' && result.findings.length > 0) {
         shouldFail = true;
     }
-    process.exit(shouldFail ? 1 : 0);
+    const exitCode = shouldFail ? 1 : 0;
+    // Render the full findings report via the configured formatter
+    // (table | json | sarif). Replaces the old one-line findings summary.
+    // Restore console.log first so JSON/SARIF output goes to real stdout.
+    if (isMachineReadable) {
+        console.log = origConsoleLog;
+    }
+    (0, index_1.runFormatter)(result, config, exitCode);
+    process.exit(exitCode);
 }
 main();
 //# sourceMappingURL=index.js.map

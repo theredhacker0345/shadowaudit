@@ -282,4 +282,47 @@ async def get_products():
     expect(routes).toHaveLength(1);
     expect(routes[0].path).toBe('/api/v2/products');
   });
+
+  // ─── v0.5.0: api_route multi-method decorator ────────────────────────
+
+  it('detects @app.api_route() with methods=["GET", "POST"]', async () => {
+    const code = `
+@app.api_route('/items', methods=['GET', 'POST'])
+async def items():
+    pass
+`;
+    const routes = await parseRoutesFromPython(code, 'app.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(2);
+    expect(routes[0].method).toBe('GET');
+    expect(routes[0].path).toBe('/items');
+    expect(routes[1].method).toBe('POST');
+    expect(routes[1].path).toBe('/items');
+  });
+
+  it('detects @app.api_route() with 4 methods', async () => {
+    const code = `
+@app.api_route('/users/{id}', methods=['GET', 'PUT', 'PATCH', 'DELETE'])
+async def users(id: int):
+    pass
+`;
+    const routes = await parseRoutesFromPython(code, 'app.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(4);
+    const methods = routes.map((r) => r.method).sort();
+    expect(methods).toEqual(['DELETE', 'GET', 'PATCH', 'PUT']);
+    expect(routes.every((r) => r.path === '/users/{id}')).toBe(true);
+  });
+
+  it('api_route without methods defaults to GET', async () => {
+    const code = `
+@app.api_route('/health')
+async def health():
+    pass
+`;
+    const routes = await parseRoutesFromPython(code, 'app.py', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].method).toBe('GET');
+  });
 });

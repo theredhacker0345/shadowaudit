@@ -86,6 +86,38 @@ const DECORATOR_REGEX =
   /^(\s*)@(\w+)\.(get|post|put|delete|patch|options|head)\s*\(\s*['"](.*?)['"]/i;
 
 /**
+ * v0.5.0: Matches FastAPI's `@app.api_route('/path', methods=['GET', 'POST'])`
+ * multi-method decorator.
+ *
+ * Capture groups:
+ *   1 — leading whitespace (ignored)
+ *   2 — object name (app, router, api, anything)
+ *   3 — path string (single or double quoted)
+ *
+ * The methods array is extracted separately by extractMethodsFromArray().
+ */
+const API_ROUTE_REGEX =
+  /^(\s*)@(\w+)\.api_route\s*\(\s*['"](.*?)['"]/i;
+
+/**
+ * Extracts HTTP methods from a `methods=['GET', 'POST']` parameter.
+ * Returns an array of uppercase method strings, or null if no methods= found.
+ */
+function extractMethodsFromArray(line: string): string[] | null {
+  const methodsMatch = line.match(/methods\s*=\s*\[([^\]]+)\]/);
+  if (!methodsMatch) return null;
+
+  const methodsStr = methodsMatch[1];
+  const methods: string[] = [];
+  const methodRegex = /['"](\w+)['"]/g;
+  let m;
+  while ((m = methodRegex.exec(methodsStr)) !== null) {
+    methods.push(m[1].toUpperCase());
+  }
+  return methods.length > 0 ? methods : null;
+}
+
+/**
  * Detects auth in a FastAPI route by scanning the decorator line itself
  * plus up to 10 lines below (the function signature where `Depends()`,
  * `Security()`, and typed parameters with auth defaults live).
@@ -160,6 +192,41 @@ export async function parseRoutesFromPython(
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+
+    // v0.5.0: Check for api_route decorator first (multi-method)
+    const apiRouteMatch = line.match(API_ROUTE_REGEX);
+    if (apiRouteMatch) {
+      const routePath = apiRouteMatch[3];
+      const lineNum = i + 1;
+      const hasAuth = detectPythonAuth(lines, lineNum, authPatterns);
+
+      // Extract methods from the methods=['GET', 'POST'] parameter
+      const methods = extractMethodsFromArray(line);
+      if (methods && methods.length > 0) {
+        for (const method of methods) {
+          if (!HTTP_METHODS.has(method.toLowerCase())) continue;
+          routes.push({
+            method,
+            path: routePath,
+            file: filename,
+            line: lineNum,
+            hasAuth,
+          });
+        }
+      } else {
+        // No methods= specified — FastAPI defaults to GET
+        routes.push({
+          method: 'GET',
+          path: routePath,
+          file: filename,
+          line: lineNum,
+          hasAuth,
+        });
+      }
+      continue;
+    }
+
+    // Standard single-method decorator: @app.get('/path'), @router.post('/path')
     const match = line.match(DECORATOR_REGEX);
     if (!match) continue;
 

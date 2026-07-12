@@ -18,10 +18,11 @@ import { formatSarif } from './sarif';
 export function runFormatter(
   result: ComparisonResult,
   config: Config,
+  exitCode = 0,
 ): void {
   switch (config.format) {
     case 'json':
-      console.log(formatJson(result));
+      console.log(formatJson(result, exitCode));
       break;
     case 'sarif':
       console.log(formatSarif(result));

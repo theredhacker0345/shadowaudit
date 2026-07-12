@@ -17,10 +17,10 @@ const sarif_1 = require("./sarif");
  * JSON and SARIF return strings, so we console.log them here to keep the
  * call site in main() uniform.
  */
-function runFormatter(result, config) {
+function runFormatter(result, config, exitCode = 0) {
     switch (config.format) {
         case 'json':
-            console.log((0, json_1.formatJson)(result));
+            console.log((0, json_1.formatJson)(result, exitCode));
             break;
         case 'sarif':
             console.log((0, sarif_1.formatSarif)(result));

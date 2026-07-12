@@ -22,7 +22,13 @@ const RULE_CRITICAL = {
   shortDescription: {
     text: 'Undocumented route with no authentication',
   },
-  helpUri: 'https://shadowaudit.github.io/rules/SHADOW001',
+  fullDescription: {
+    text: 'This route exists in your source code but is not documented in your OpenAPI spec, and no authentication middleware was detected. This means the endpoint may be publicly accessible without authentication — a critical security risk.',
+  },
+  help: {
+    text: 'Fix by one of the following:\n1. Add this route to your OpenAPI spec if it is an intentional endpoint\n2. Add authentication middleware (e.g. authMiddleware, jwt.verify, passport.authenticate) to the route\n3. Remove the route entirely if it is a leftover test or debug endpoint\n\nLearn more: https://github.com/darkmaster0345/shadow-Audit',
+  },
+  helpUri: 'https://github.com/darkmaster0345/shadow-Audit',
   defaultConfiguration: { level: 'error' as const },
 };
 
@@ -32,7 +38,13 @@ const RULE_AUTHED = {
   shortDescription: {
     text: 'Undocumented route with authentication present',
   },
-  helpUri: 'https://shadowaudit.github.io/rules/SHADOW002',
+  fullDescription: {
+    text: 'This route exists in your source code but is not documented in your OpenAPI spec. Authentication middleware IS present, so the endpoint is gated — but it is still undocumented and should be added to the spec.',
+  },
+  help: {
+    text: 'Fix by adding this route to your OpenAPI spec so it is properly documented. The route has authentication middleware applied, so the security risk is lower — but undocumented routes are still a compliance and visibility issue.\n\nLearn more: https://github.com/darkmaster0345/shadow-Audit',
+  },
+  helpUri: 'https://github.com/darkmaster0345/shadow-Audit',
   defaultConfiguration: { level: 'warning' as const },
 };
 

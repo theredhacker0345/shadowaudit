@@ -28,20 +28,24 @@ function findingToJson(finding: Finding) {
  *
  * Shape:
  *   {
- *     "scanMeta": { tool, version, timestamp, stats },
+ *     "scanMeta": { tool, version, timestamp, stats, exitCode },
  *     "findings": [{ severity, method, path, file, line, hasAuth, reason }],
  *     "documentedRoutes": [{ method, path }]
  *   }
  *
+ * v0.5.0: Added exitCode field so CI scripts can parse the result without
+ * checking $? separately.
+ *
  * Indented with 2 spaces for human readability; safe to pipe through `jq`.
  */
-export function formatJson(result: ComparisonResult): string {
+export function formatJson(result: ComparisonResult, exitCode = 0): string {
   const payload = {
     scanMeta: {
       tool: 'shadowaudit',
       version: TOOL_VERSION,
       timestamp: new Date().toISOString(),
       stats: result.stats,
+      exitCode,
     },
     findings: result.findings.map(findingToJson),
     documentedRoutes: result.documentedRoutes,
