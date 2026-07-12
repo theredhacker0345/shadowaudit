@@ -1,9 +1,9 @@
 # shadowaudit Roadmap
 
-**Current version:** v0.4.0 (105 tests, 4 frameworks, auto-spec generation)
-**Next planned:** v0.5.0
+**Current version:** v0.5.0 (108 tests, 4 frameworks, auto-spec generation, config validation)
+**Next planned:** v0.6.0
 
-## What's shipped (v0.1.0 → v0.4.0)
+## What's shipped (v0.1.0 → v0.5.0)
 
 | Version | Key features |
 |---------|-------------|
@@ -13,6 +13,7 @@
 | v0.3.0 | Object-name filtering, AST-based auth detection (88% false positive reduction on Ghost CMS) |
 | v0.3.1 | FastAPI include_router prefix application, Django include() prefixes, Django cross-file auth |
 | v0.4.0 | Flask support, auto-spec generation (`--generate-spec`), npm download badge |
+| v0.5.0 | FastAPI `@app.api_route()` multi-method, SARIF rule help text, config validation, exit code in JSON |
 
 ### All issues closed
 - ✅ #1 — Mount prefix reconciliation (Express, FastAPI, Django all working)
@@ -23,180 +24,143 @@
 
 ---
 
-## v0.5.0 — Planned
+## v0.5.0 — Shipped
 
-Focus: **Depth over breadth.** v0.4.0 added Flask (framework #4). v0.5.0 focuses on making existing scanners smarter and the tool more useful in CI/CD pipelines.
+Focus: **Depth over breadth.** Making existing scanners smarter and the tool more useful in CI/CD pipelines.
 
-### P1 — Accuracy
-
-#### 1. Django class-based view method detection
-**Problem:** Django `path()` doesn't bind to a single HTTP method. Currently all `path()` routes store method as `'GET'`. DRF ViewSets get all 6 methods, but regular class-based views don't.
-
-**Fix:** When a `path()` references `ViewClass.as_view()`, resolve the class definition in `views.py` and check which HTTP methods are defined (`def get`, `def post`, etc.). Generate one route per defined method.
-
-**Impact:** Correct method detection on Django projects — currently all Django routes show as GET which makes spec comparison imprecise.
-
-**File:** `src/scanners/django.ts`
+- ✅ FastAPI `@app.api_route()` multi-method decorator
+- ✅ SARIF rule help text (fullDescription + remediation guidance)
+- ✅ Config file validation (typos, invalid enums, wrong types)
+- ✅ Exit code in JSON output
 
 ---
 
-#### 2. FastAPI `@app.api_route()` multi-method decorator
-**Problem:** FastAPI's `@app.api_route('/path', methods=['GET', 'POST'])` is not detected because the regex only matches single-method decorators (`@app.get`, `@app.post`, etc.).
+## v0.6.0 — PR Workflow (Diff Mode + Django CBVs)
+**Priority: Critical path for PR-based workflows**
 
-**Fix:** Extend the decorator regex to match `api_route` and extract the `methods` array argument. Generate one route per method.
+### Features
+- `--diff` mode: store last scan result in `.shadowaudit-cache.json`, 
+  compare against current scan, only show NEW findings since last run
+- Django class-based views: ModelViewSet, APIView method detection 
+  (get/post/put/delete as class methods)
 
-**Impact:** Catches multi-method routes that are currently invisible.
-
-**File:** `src/scanners/fastapi.ts`
-
----
-
-#### 3. Dynamic route mounting support (Express)
-**Problem:** Some projects mount routers dynamically:
-```js
-const routes = [
-  { path: '/auth', route: authRoute },
-  { path: '/users', route: userRoute },
-];
-routes.forEach((route) => {
-  router.use(route.path, route.route);
-});
-```
-
-shadowaudit can't resolve `route.path` because it's a variable, not a string literal.
-
-**Fix:** Detect array-of-objects patterns and track `.forEach()` / `.map()` mounts. Match the route variable to its require/import source.
-
-**Impact:** Fixes the last remaining mount-prefix gap (found on `hagopj13/node-express-boilerplate`).
-
-**File:** `src/scanners/express.ts`
+### Tests target: 120+
 
 ---
 
-### P2 — Features
+## v0.7.0 — Enterprise Reach (NestJS + Watch Mode)
+**Priority: Expand to enterprise Node.js ecosystem**
 
-#### 4. `--diff` mode (compare two specs)
-**Problem:** Users want to see what changed between two scans — e.g. "what new shadow routes appeared in this PR?"
+### Features
+- NestJS scanner (@Controller(), @Get(), @Post() decorator patterns)
+- `--watch` mode: re-scan on file save, debounced, Ctrl+C clean exit
+- Parallel file scanning for performance on large codebases
 
-**Fix:** Add `--diff <previous-scan.json>` flag. Load the previous JSON output, compare against current scan, and highlight:
-- New routes (added since last scan)
-- Removed routes (deleted since last scan)
-- Auth status changes (route gained/lost auth)
-
-**Impact:** Makes shadowaudit useful for PR review — reviewers can see exactly what changed.
-
-**File:** `src/index.ts`, new `src/comparator/diff.ts`
+### Tests target: 135+
 
 ---
 
-#### 5. SARIF rule help text
-**Problem:** SARIF rules have `shortDescription` but no `help.text` with remediation guidance. GitHub Code Scanning shows the help text in the alert UI.
+## v0.8.0 — Differentiation (Zombie APIs + Koa + Auto-spec v1.5)
+**Priority: Unique features no free tool offers**
 
-**Fix:** Add `help.text` to each rule:
-- SHADOW001: "This route exists in your code but is not in your OpenAPI spec, and no auth middleware was detected. Fix by: (1) adding the route to your spec if it's intentional, or (2) adding authentication middleware, or (3) removing the route if it's a leftover test endpoint."
-- SHADOW002: "This route exists in your code but is not in your OpenAPI spec. Auth middleware is present. Fix by: adding the route to your spec so it's documented."
+### Features
+- Zombie API detection via git blame:
+  - Flag routes whose definition line hasn't been modified in X months
+  - Flag routes with "test", "debug", "temp", "todo" in the path
+  - Cross-reference: route not imported/called by any test = zombie candidate
+- Koa.js scanner (lightweight Node framework)
+- Auto-spec v1.5: infer path parameters from req.params.*, 
+  query parameters from req.query.* (NOT full response schema inference)
 
-**Impact:** Better UX in GitHub Security tab — developers see remediation guidance inline.
-
-**File:** `src/formatters/sarif.ts`
-
----
-
-#### 6. Config file validation
-**Problem:** Invalid `.shadowaudit.yml` (typos, wrong types) silently uses defaults. No warning to the user.
-
-**Fix:** Validate the config file against the `Config` interface. Log warnings for:
-- Unknown fields (typos like `formatt: json` instead of `format: json`)
-- Wrong-type values (e.g. `failOn: true` instead of `failOn: 'critical'`)
-- Invalid enum values (e.g. `format: 'xml'` instead of `table|json|sarif`)
-
-**Impact:** Prevents silent misconfiguration — users know immediately if their config is wrong.
-
-**File:** `src/config.ts`
+### Tests target: 150+
 
 ---
 
-### P3 — Quality of life
+## v0.9.0 — Hardening Pass
+**Priority: Stability before v1.0.0 — no new frameworks**
 
-#### 7. `--watch` mode for local development
-**Problem:** Developers running shadowaudit locally have to re-run the command after every code change.
+### Features
+- Benchmark against 10+ real production codebases
+- Full error message audit (every failure gives actionable guidance)
+- Dogfooding: run shadowaudit against shadowaudit's own codebase
+- Zero known false positives target across all tested codebases
+- Security policy + responsible disclosure page added to docs site
 
-**Fix:** Add `--watch` flag that re-runs the scan when source files change. Uses `chokidar` or native `fs.watch`.
-
-**Impact:** Better DX for local development — instant feedback as you add/remove routes.
-
-**File:** `src/index.ts`
-
----
-
-#### 8. Exit code summary in JSON output
-**Problem:** When using `--format json`, the exit code isn't included in the JSON output. CI scripts have to check `$?` separately.
-
-**Fix:** Add `exitCode` field to the JSON output:
-```json
-{
-  "scanMeta": { ... },
-  "findings": [...],
-  "exitCode": 1
-}
-```
-
-**Impact:** Easier CI integration — scripts can parse JSON without checking exit codes separately.
-
-**File:** `src/formatters/json.ts`
+### Tests target: 170+
 
 ---
 
-#### 9. Performance: parallel file scanning
-**Problem:** Large codebases (500+ files) scan sequentially. Ghost CMS (269 routes) takes ~2 seconds.
+## v1.0.0 — API Freeze + Monetization Launch
+**Priority: Stable, production-ready, monetized**
 
-**Fix:** Use `Promise.all` with batching to scan files in parallel (e.g. 10 files at a time).
+### Features
+- CLI flags and JSON/SARIF output schema frozen (no breaking changes after this)
+- Full docs site polish pass
+- Dual licensing: free tier stays MIT, Pro/Team/Enterprise under Commercial License
 
-**Impact:** 3-5x speedup on large codebases. Not critical for CI (2s is fine) but matters for `--watch` mode.
+### Pricing tiers (launch with v1.0.0)
 
-**File:** `src/scanners/express.ts`, `src/scanners/fastapi.ts`, `src/scanners/django.ts`, `src/scanners/flask.ts`
+#### Free (MIT, forever)
+- Everything that exists today
+- All frameworks, SARIF/JSON/table, GitHub Action
+- 100% local, no telemetry, no network calls
+
+#### Pro — $19/month or $180/year
+- --diff mode with hosted persistent history (cross-machine, trend tracking)
+- Custom rule engine (org-specific auth patterns beyond config file)
+- HTML/PDF compliance reports via CLI flag
+- Zombie API detection with git blame integration
+- License key via Paddle → verified via Cloudflare Worker + Supabase
+- 24hr local cache if verification API unreachable
+
+#### Team — $99/month or $990/year (up to 5 seats)
+- Everything in Pro
+- Slack/webhook notifications on new findings
+- Shared diff history across team members
+- Priority GitHub issue response
+
+#### Enterprise — $299/month or $2,999/year
+- Everything in Team
+- Private Docker image (no npm dependency, air-gapped environments)
+- Offline signed license (JWT verified locally, no network call)
+- SLA: 4hr critical response
+- Dedicated email support
+- Custom framework scanner on request
+- Invoice billing
+
+### License enforcement
+- Free: MIT, unmodified
+- Pro/Team/Enterprise: Commercial License (legally enforceable, 
+  no modification/redistribution of paid features)
+- Verification: Cloudflare Worker → Supabase licenses table
+- Cracked Pro used commercially = breach of contract + copyright infringement
 
 ---
 
-## Summary
+## v1.1.0 — Web Dashboard
+**Priority: Layer on top of CLI, not a blocker for v1.0.0**
 
-| # | Feature | Priority | Impact | Effort | Target |
-|---|---------|----------|--------|--------|--------|
-| 1 | Django class-based view methods | P1 | Correct method detection | Medium | v0.5.0 |
-| 2 | FastAPI api_route decorator | P1 | Catches multi-method routes | Low | v0.5.0 |
-| 3 | Dynamic route mounting | P1 | Last mount-prefix gap | High | v0.5.0 |
-| 4 | `--diff` mode | P2 | PR review use case | Medium | v0.5.0 |
-| 5 | SARIF rule help text | P2 | Better GitHub UX | Low | v0.5.0 |
-| 6 | Config file validation | P2 | Prevents misconfiguration | Low | v0.5.0 |
-| 7 | `--watch` mode | P3 | Local DX | Medium | v0.6.0 |
-| 8 | Exit code in JSON | P3 | CI integration | Low | v0.5.0 |
-| 9 | Parallel file scanning | P3 | Performance | Medium | v0.6.0 |
-
-## Release criteria for v0.5.0
-
-- [ ] Django class-based view method detection working
-- [ ] FastAPI `api_route` decorator supported
-- [ ] Dynamic route mounting supported
-- [ ] `--diff` mode implemented
-- [ ] SARIF rule help text added
-- [ ] Config file validation added
-- [ ] Exit code in JSON output
-- [ ] 110+ tests passing
-- [ ] Real-world test on at least 5 production codebases
+### Features
+- Web dashboard: trend tracking, finding history, team management
+- Compliance report viewer (HTML/PDF in browser)
+- Enterprise SSO/SAML (ships WITH dashboard, not before)
+- API inventory visualization
 
 ---
 
-## Beyond v0.5.0
+## Pricing philosophy
+- Free tier is the growth engine — never cripple it
+- Pro fills the gap for individual developers and small teams
+- Team fills the gap between individual (Pro) and enterprise procurement
+- Enterprise is for regulated industries, air-gapped envs, compliance teams
+- Benchmark: Salt/Checkmarx/Traceable charge $50K+/year — 
+  shadowaudit Enterprise at $2,999/year is the accessible entry point
+  they don't serve
 
-### v0.6.0 — Developer experience
-- `--watch` mode for local development
-- Parallel file scanning (3-5x performance)
-- VS Code extension (inline findings in the editor)
-- Pre-commit hook integration guide
+---
 
-### v1.0.0 — Stability
-- API frozen (no breaking changes after this)
-- 120+ tests
-- 10+ real-world codebases tested
-- Documentation complete (all frameworks, all features)
-- Performance benchmarks published
+## What was deliberately cut
+- Auto-spec v2 (response schema inference): requires type inference engine, 
+  terrible ROI. Replaced with parameter inference (v1.5) instead.
+- Web dashboard at v1.0.0: CLI is the product, dashboard is a layer.
+  Deferred to v1.1.0 to not block the v1.0.0 launch.
