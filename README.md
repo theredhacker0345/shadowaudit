@@ -40,7 +40,7 @@ Then review the generated spec, fill in response schemas, and use it for delta c
 Add to `.github/workflows/security.yml`:
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v0.4.0
+- uses: darkmaster0345/shadow-Audit@v0.5.0
   with:
     dir: './src'
     spec: './openapi.json'
@@ -419,7 +419,7 @@ shadowaudit/
 │   │   └── comment.ts        # PR comment bot
 │   └── utils/
 │       └── logger.ts         # Colored console output
-├── tests/                    # 105 tests across 13 files
+├── tests/                    # 108 tests across 13 files
 │   ├── config.test.ts
 │   ├── comparator.test.ts
 │   ├── scanners/
@@ -461,7 +461,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (105 tests across 13 test files)
+# Run tests (108 tests across 13 test files)
 npm test
 
 # Run in dev mode
