@@ -156,7 +156,32 @@ function detectDjangoAuth(lines, pathLineIdx, authPatterns, fullContent, viewRef
     // Window around the path() call.
     const startIdx = Math.max(0, pathLineIdx - AUTH_WINDOW_ABOVE);
     const endIdx = Math.min(lines.length - 1, pathLineIdx + AUTH_WINDOW_BELOW);
-    const windowText = lines.slice(startIdx, endIdx + 1).join('\n');
+    // v0.6.1: Fix BUG 2 — strip class body lines from the window to prevent
+    // CBV permission_classes/authentication_classes from leaking into FBV
+    // route auth detection. Class bodies are indented and contain
+    // permission_classes, authentication_classes, def get, etc. that are
+    // unrelated to the FBV route being checked.
+    const windowLines = [];
+    let inClassBody = false;
+    for (let i = startIdx; i <= endIdx; i++) {
+        const line = lines[i] ?? '';
+        // Detect class definition start
+        if (/^class\s+\w+\s*\(/.test(line.trim())) {
+            inClassBody = true;
+            // Don't include the class definition line itself
+            continue;
+        }
+        // Detect end of class body (unindented, non-empty line)
+        if (inClassBody && line.length > 0 && !line.startsWith(' ') && !line.startsWith('\t')) {
+            inClassBody = false;
+        }
+        if (inClassBody) {
+            // Skip class body lines (they contain permission_classes etc.)
+            continue;
+        }
+        windowLines.push(line);
+    }
+    const windowText = windowLines.join('\n');
     // User-configured patterns first.
     for (const p of authPatterns) {
         if (p && windowText.includes(p))
@@ -167,15 +192,10 @@ function detectDjangoAuth(lines, pathLineIdx, authPatterns, fullContent, viewRef
         if (windowText.includes(p))
             return true;
     }
-    // Also scan the FULL urls.py file content for auth patterns.
-    for (const p of authPatterns) {
-        if (p && fullContent.includes(p))
-            return true;
-    }
-    for (const p of HARDCODED_PATTERNS) {
-        if (p && fullContent.includes(p))
-            return true;
-    }
+    // v0.6.1: Fix BUG 2 — removed full-content fallback scan that caused
+    // false positives when CBV classes (with permission_classes = [IsAuthenticated])
+    // were in the same file as FBV routes (e.g. path('health/', lambda r: None)).
+    // The window scan (±20/15 lines) + cross-file view scan are sufficient.
     // v0.3.1: Cross-file auth detection — check the view file (views.py)
     // for auth decorators and permission_classes on the referenced view.
     if (viewRef && viewFileContent) {

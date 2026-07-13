@@ -40,7 +40,7 @@ Then review the generated spec, fill in response schemas, and use it for delta c
 Add to `.github/workflows/security.yml`:
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v0.6.0
+- uses: darkmaster0345/shadow-Audit@v0.6.1
   with:
     dir: './src'
     spec: './openapi.json'
@@ -442,7 +442,7 @@ shadowaudit/
 │   ├── shadowaudit.yml       # CI: build + test + self-scan
 │   └── deploy-docs.yml       # Docs auto-deploy to GitHub Pages
 ├── action.yml                # GitHub Marketplace Action definition
-├── ROADMAP.md                # v0.6.0 → v1.0.0 roadmap
+├── ROADMAP.md                # v0.6.1 → v1.0.0 roadmap
 ├── CONTRIBUTING.md           # How to add framework scanners
 ├── package.json
 ├── tsconfig.json

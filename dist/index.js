@@ -230,6 +230,12 @@ async function main() {
         console.log(spec);
         process.exit(0);
     }
+    // v0.6.1: Fix BUG 1 — check --diff requires --spec BEFORE the !config.spec
+    // check, so the user gets the correct error message and exit code.
+    if (options.diff && !config.spec) {
+        logger_1.logger.error('--diff mode requires --spec to compare against');
+        process.exit(1);
+    }
     if (!config.spec) {
         logger_1.logger.warn('No spec file provided — skipping delta comparison. Use --spec to enable.');
         process.exit(0);
@@ -247,10 +253,7 @@ async function main() {
     let effectiveFindings = result.findings;
     let isDiffFirstRun = false;
     if (options.diff) {
-        if (!config.spec) {
-            logger_1.logger.error('--diff mode requires --spec to compare against');
-            process.exit(1);
-        }
+        // v0.6.1: --diff requires --spec check moved above (before !config.spec)
         const cacheFile = path.join(process.cwd(), diff_1.CACHE_FILENAME);
         (0, diff_1.ensureGitignore)(process.cwd());
         const cache = (0, diff_1.loadCache)(cacheFile);
