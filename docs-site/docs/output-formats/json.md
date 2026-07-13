@@ -21,7 +21,7 @@ shadowaudit --dir ./src --spec openapi.json --format json
 {
   "scanMeta": {
     "tool": "shadowaudit",
-    "version": "0.3.0",
+    "version": "0.6.1",
     "timestamp": "2026-01-15T12:00:00.000Z",
     "stats": {
       "total": 18,

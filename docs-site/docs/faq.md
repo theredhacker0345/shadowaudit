@@ -9,14 +9,33 @@ description: Frequently asked questions about shadowaudit — the shadow API sca
 
 ## Does shadowaudit require an OpenAPI spec?
 
-**Yes** for delta comparison (finding undocumented routes), but you can run shadowaudit without a spec to just list all routes in your codebase:
+**Yes** for delta comparison (finding undocumented routes), but you can:
+
+1. Run without a spec to just list all routes in your codebase
+2. **Generate a spec from your code** using `--generate-spec` (v0.4.0+)
 
 ```bash
 # Just list routes — no spec comparison
 shadowaudit --dir ./src --framework express
+
+# Generate a spec from your code (v0.4.0+)
+shadowaudit --dir ./src --framework express --generate-spec > openapi.json
 ```
 
-We're also building auto-spec generation (infer the spec from your code). Track it at [GitHub issues](https://github.com/darkmaster0345/shadow-Audit/issues).
+---
+
+## What is --diff mode?
+
+**`--diff` mode** (v0.6.0+) shows only NEW findings since the last scan — perfect for PR workflows where you don't want to see the same 50 pre-existing findings on every PR.
+
+```bash
+shadowaudit --dir ./src --spec ./openapi.json --diff
+```
+
+- First run: full scan, cache saved to `.shadowaudit-cache.json`
+- Subsequent runs: only new findings shown, resolved findings shown as ✓
+- Exit code based on new findings only (pre-existing don't fail CI)
+- Use `actions/cache` in GitHub Actions to persist the cache between runs
 
 ---
 

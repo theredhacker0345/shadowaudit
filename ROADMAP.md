@@ -1,9 +1,9 @@
 # shadowaudit Roadmap
 
-**Current version:** v0.5.0 (108 tests, 4 frameworks, auto-spec generation, config validation)
-**Next planned:** v0.6.0
+**Current version:** v0.6.1 (128 tests, 4 frameworks, --diff mode, Django CBVs, auto-spec generation)
+**Next planned:** v0.7.0
 
-## What's shipped (v0.1.0 → v0.5.0)
+## What's shipped (v0.1.0 → v0.6.1)
 
 | Version | Key features |
 |---------|-------------|
@@ -14,6 +14,9 @@
 | v0.3.1 | FastAPI include_router prefix application, Django include() prefixes, Django cross-file auth |
 | v0.4.0 | Flask support, auto-spec generation (`--generate-spec`), npm download badge |
 | v0.5.0 | FastAPI `@app.api_route()` multi-method, SARIF rule help text, config validation, exit code in JSON |
+| v0.5.1 | Bug fixes: generate-spec stdout corruption, Flask tuple methods, FastAPI api_route auth leak, empty spec paths |
+| v0.6.0 | `--diff` mode (local cache, new/resolved findings), Django class-based views (ModelViewSet, APIView, DRF generics) |
+| v0.6.1 | Bug fixes: --diff without --spec exit code, Django FBV auth false positive with CBVs in same file |
 
 ### All issues closed
 - ✅ #1 — Mount prefix reconciliation (Express, FastAPI, Django all working)
@@ -24,27 +27,13 @@
 
 ---
 
-## v0.5.0 — Shipped
+## v0.6.0 — Shipped
 
-Focus: **Depth over breadth.** Making existing scanners smarter and the tool more useful in CI/CD pipelines.
+Focus: **PR workflow + Django CBVs.** Transforms shadowaudit from a "run once" tool into an "every PR" tool.
 
-- ✅ FastAPI `@app.api_route()` multi-method decorator
-- ✅ SARIF rule help text (fullDescription + remediation guidance)
-- ✅ Config file validation (typos, invalid enums, wrong types)
-- ✅ Exit code in JSON output
-
----
-
-## v0.6.0 — PR Workflow (Diff Mode + Django CBVs)
-**Priority: Critical path for PR-based workflows**
-
-### Features
-- `--diff` mode: store last scan result in `.shadowaudit-cache.json`, 
-  compare against current scan, only show NEW findings since last run
-- Django class-based views: ModelViewSet, APIView method detection 
-  (get/post/put/delete as class methods)
-
-### Tests target: 120+
+- ✅ `--diff` mode (local cache, new/resolved findings, exit code based on new findings only)
+- ✅ Django class-based views (ModelViewSet, APIView, DRF generics, auth detection)
+- ✅ Bug fixes: --diff without --spec, Django FBV auth false positive (v0.6.1)
 
 ---
 

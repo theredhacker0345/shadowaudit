@@ -36,7 +36,7 @@ shadowaudit maps findings to two SARIF rules:
       "tool": {
         "driver": {
           "name": "shadowaudit",
-          "version": "0.3.0",
+          "version": "0.6.1",
           "informationUri": "https://shadowaudit.github.io",
           "rules": [
             {

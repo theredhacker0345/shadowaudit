@@ -43,6 +43,16 @@ shadowaudit runs in your CI pipeline, on every PR, before merge.
 
    Output as a terminal table, JSON, or SARIF 2.1.0 for GitHub Code Scanning.
 
+## Key features
+
+- **4 frameworks** — Express.js, FastAPI, Django, Flask (with auto-detection)
+- **`--diff` mode** — Show only NEW findings since last scan (perfect for PR workflows)
+- **`--generate-spec`** — Don't have an OpenAPI spec? Generate one from your code
+- **Auth detection** — AST-based detection of auth middleware (CRITICAL vs HIGH severity)
+- **SARIF 2.1.0** — Native GitHub Security tab integration
+- **GitHub Action** — Published to GitHub Marketplace with PR comment bot
+- **Django class-based views** — ModelViewSet, APIView, DRF generics (v0.6.0+)
+
 ## Next steps
 
 - [Installation →](./installation)

@@ -132,7 +132,7 @@ export default function Home(): React.JSX.Element {
             <div className="realWorldLabel">Shadow Routes Found in Ghost CMS</div>
           </div>
           <p className="realWorldText">
-            After enabling v0.3.0's AST-based auth detection and object filtering, false positives dropped by 88%. shadowaudit is production-tested on real open-source codebases.
+            88% false positive reduction after AST-based auth detection. 4 frameworks, --diff mode for PRs, Django class-based views, auto-spec generation. Production-tested on Ghost CMS, FastAPI, Express, and Flask.
           </p>
           <Link className="realWorldLink" to="/blog/ghost-cms-scan">
             Read the full writeup →

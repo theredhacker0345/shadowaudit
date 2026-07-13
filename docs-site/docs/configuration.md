@@ -147,3 +147,16 @@ The `ignore` field excludes files based on **path segments**, not globs. Any fil
 | `/api/testimonials.js` | `testimonials` ≠ `test` | **Included** |
 
 Test files are also automatically excluded regardless of `ignore` config.
+
+## CLI flags reference (v0.6.1)
+
+| Flag | Description | Default |
+|------|-------------|---------|
+| `--dir <path>` | Directory to scan | Current directory |
+| `--spec <path>` | Path to OpenAPI/Swagger spec | — |
+| `--format <type>` | Output format: `table`, `json`, `sarif` | `table` |
+| `--fail-on <level>` | Fail on: `critical`, `high`, `info` | `critical` |
+| `--framework <name>` | Force framework: `express`, `fastapi`, `django`, `flask` | Auto-detect |
+| `--generate-spec` | Generate OpenAPI spec from scanned routes | — |
+| `--diff` | Show only new findings since last scan (requires `--spec`) | — |
+| `--config <path>` | Path to config file | Auto-discovered |
