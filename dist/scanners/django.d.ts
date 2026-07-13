@@ -1,5 +1,23 @@
 import { Route } from '../types';
 /**
+ * v0.6.0: Extracts class-based view routes from a Django source file.
+ *
+ * Detects:
+ *   - ModelViewSet via router.register() — generates 6 CRUD routes
+ *   - APIView subclasses with explicit method definitions
+ *   - DRF generic views (ListCreateAPIView, RetrieveUpdateDestroyAPIView, etc.)
+ *
+ * Limitation: Only single-file detection. Cross-file CBV detection
+ * (ViewSet in views.py, registered in urls.py) requires two-pass scanning
+ * and is planned for a future release.
+ *
+ * @param code       Raw Python source text
+ * @param filename   Relative path
+ * @param authPatterns  User-configured auth patterns
+ * @returns Array of Route objects from class-based views
+ */
+export declare function extractCBVRoutes(code: string, filename: string): Route[];
+/**
  * Parse a Django urls.py source string and return the routes detected in it.
  *
  * Detects:

@@ -15,6 +15,7 @@ import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
 import { runFormatter } from './formatters/index';
 import { generateSpec } from './generators/spec';
+import { loadCache, saveCache, computeDiff, ensureGitignore, CACHE_FILENAME, CACHE_VERSION, DiffCache, DiffResult } from './diff';
 import { Config, Route } from './types';
 
 const program = new Command();
@@ -28,7 +29,8 @@ program
   .option('--format <type>', 'Output format: table, json, sarif')
   .option('--fail-on <level>', 'Fail CI pipeline on: critical, high, info')
   .option('--framework <name>', 'Force framework: express, fastapi, django, flask')
-  .option('--generate-spec', 'Generate OpenAPI spec from scanned routes (no comparison)');
+  .option('--generate-spec', 'Generate OpenAPI spec from scanned routes (no comparison)')
+  .option('--diff', 'Show only new findings since last scan (requires persistent cache)');
 
 /**
  * Auto-detects the web framework of a project by inspecting dependency
@@ -116,7 +118,7 @@ async function main(): Promise<void> {
   //
   // v0.5.1: Added --generate-spec to the redirect list (BUG 1 fix).
   const isMachineReadable =
-    options.format === 'json' || options.format === 'sarif' || options.generateSpec === true;
+    options.format === 'json' || options.format === 'sarif' || options.generateSpec === true || (options.diff === true && (options.format === 'json' || options.format === 'sarif'));
   const origConsoleLog = console.log;
   if (isMachineReadable) {
     console.log = (...args: unknown[]) => console.error(...args);
@@ -251,6 +253,62 @@ async function main(): Promise<void> {
     specServerPrefix: prefixes.serverPrefix,
   });
 
+  // v0.6.0: --diff mode
+  let diffResult: DiffResult | null = null;
+  let effectiveFindings = result.findings;
+  let isDiffFirstRun = false;
+
+  if (options.diff) {
+    if (!config.spec) {
+      logger.error('--diff mode requires --spec to compare against');
+      process.exit(1);
+    }
+
+    const cacheFile = path.join(process.cwd(), CACHE_FILENAME);
+    ensureGitignore(process.cwd());
+    const cache = loadCache(cacheFile);
+
+    const currentMeta = {
+      dir: config.dir || '.',
+      spec: config.spec,
+      framework,
+    };
+
+    if (!cache) {
+      // EDGE 1: First run
+      isDiffFirstRun = true;
+      logger.info('First run — no previous scan to compare. Showing all findings. Cache saved.');
+    } else if (cache.version !== CACHE_VERSION) {
+      // EDGE 3: Version mismatch
+      logger.warn(`Cache from older version (${cache.version}), running full scan`);
+    } else if (
+      cache.scanMeta.dir !== currentMeta.dir ||
+      cache.scanMeta.spec !== currentMeta.spec
+    ) {
+      // EDGE 4: Different scan target
+      logger.warn('Cache is from different scan target, running full scan');
+    } else {
+      // Normal diff — compute
+      const cachedFindings = cache.findings.map((cf) => ({
+        route: { method: cf.method, path: cf.path, file: cf.file, line: cf.line, hasAuth: cf.hasAuth },
+        severity: cf.severity,
+        reason: cf.severity === 'CRITICAL'
+          ? 'Undocumented route with no authentication middleware detected — publicly accessible shadow API'
+          : 'Undocumented route — missing from OpenAPI spec but authentication middleware is present',
+      }));
+
+      diffResult = computeDiff(result.findings, cachedFindings);
+      effectiveFindings = diffResult.newFindings;
+
+      logger.info('─'.repeat(50));
+      logger.info(`Diff: ${diffResult.newFindings.length} new, ${diffResult.resolvedFindings.length} resolved, ${diffResult.unchangedFindings.length} unchanged`);
+      logger.info('─'.repeat(50));
+    }
+
+    // Always save cache after scan
+    saveCache(cacheFile, result.findings, currentMeta);
+  }
+
   logger.info('─'.repeat(50));
   logger.info(`Total routes scanned : ${result.stats.total}`);
   logger.info(`Documented           : ${result.stats.documented}`);
@@ -258,26 +316,54 @@ async function main(): Promise<void> {
   logger.info('─'.repeat(50));
 
   // v0.5.0: Calculate exit code BEFORE formatting so JSON output includes it
+  // v0.6.0: In diff mode, exit code is based on NEW findings only
   let shouldFail = false;
-  if (config.failOn === 'critical' && result.stats.critical > 0) {
+  const findingsForExitCode = options.diff ? effectiveFindings : result.findings;
+  const criticalCount = findingsForExitCode.filter(f => f.severity === 'CRITICAL').length;
+  const highCount = findingsForExitCode.filter(f => f.severity === 'HIGH').length;
+
+  if (config.failOn === 'critical' && criticalCount > 0) {
     shouldFail = true;
-  } else if (
-    config.failOn === 'high' &&
-    (result.stats.critical > 0 || result.stats.high > 0)
-  ) {
+  } else if (config.failOn === 'high' && (criticalCount > 0 || highCount > 0)) {
     shouldFail = true;
-  } else if (config.failOn === 'info' && result.findings.length > 0) {
+  } else if (config.failOn === 'info' && findingsForExitCode.length > 0) {
     shouldFail = true;
   }
   const exitCode = shouldFail ? 1 : 0;
 
   // Render the full findings report via the configured formatter
-  // (table | json | sarif). Replaces the old one-line findings summary.
   // Restore console.log first so JSON/SARIF output goes to real stdout.
   if (isMachineReadable) {
     console.log = origConsoleLog;
   }
-  runFormatter(result, config, exitCode);
+
+  // v0.6.0: If diff mode, replace findings with diff findings for display
+  if (options.diff && diffResult) {
+    const diffResultAdjusted: typeof result = {
+      ...result,
+      findings: diffResult.newFindings,
+      stats: {
+        ...result.stats,
+        critical: diffResult.newFindings.filter(f => f.severity === 'CRITICAL').length,
+        high: diffResult.newFindings.filter(f => f.severity === 'HIGH').length,
+        info: diffResult.newFindings.filter(f => f.severity === 'INFO').length,
+      },
+    };
+    runFormatter(diffResultAdjusted, config, exitCode);
+
+    // Show resolved findings in table mode
+    if (config.format === 'table' && diffResult.resolvedFindings.length > 0) {
+      console.log('');
+      console.log('✓ Resolved since last scan:');
+      diffResult.resolvedFindings.forEach(f => {
+        console.log(`  ✓ ${f.route.method} ${f.route.path} (${f.route.file}:${f.route.line})`);
+      });
+    }
+  } else if (options.diff && isDiffFirstRun) {
+    runFormatter(result, config, exitCode);
+  } else {
+    runFormatter(result, config, exitCode);
+  }
 
   process.exit(exitCode);
 }

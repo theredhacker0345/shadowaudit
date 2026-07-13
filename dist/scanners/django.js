@@ -36,6 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.extractCBVRoutes = extractCBVRoutes;
 exports.parseRoutesFromDjangoFile = parseRoutesFromDjangoFile;
 exports.scanDjango = scanDjango;
 const promises_1 = require("fs/promises");
@@ -245,6 +246,215 @@ function generateViewSetRoutes(prefix, filename, line, hasAuth) {
  *   2 — the ViewSet name
  */
 const ROUTER_REGISTER_REGEX = /\brouter\.register\s*\(\s*(r['"][^'"]+['"])\s*,\s*(\w+)/;
+// ─── v0.6.0: Class-Based View detection ──────────────────────────────
+/**
+ * DRF generic view base classes and the HTTP methods they support.
+ * Used to infer methods from class inheritance without inspecting method defs.
+ */
+const GENERIC_VIEW_METHODS = {
+    'ListAPIView': ['GET'],
+    'CreateAPIView': ['POST'],
+    'ListCreateAPIView': ['GET', 'POST'],
+    'RetrieveAPIView': ['GET'],
+    'UpdateAPIView': ['PUT', 'PATCH'],
+    'DestroyAPIView': ['DELETE'],
+    'RetrieveUpdateAPIView': ['GET', 'PUT', 'PATCH'],
+    'RetrieveDestroyAPIView': ['GET', 'DELETE'],
+    'RetrieveUpdateDestroyAPIView': ['GET', 'PUT', 'PATCH', 'DELETE'],
+};
+/**
+ * Matches `class Name(BaseClass1, BaseClass2):` definitions.
+ * Captures: class name and comma-separated base classes.
+ */
+const CLASS_DEF_REGEX = /^class\s+(\w+)\s*\(([^)]+)\)\s*:/;
+/**
+ * Matches `def get(self`, `def post(self`, etc. inside class bodies.
+ */
+const METHOD_DEF_REGEX = /^\s+def\s+(get|post|put|patch|delete|head|options)\s*\(/i;
+/**
+ * Matches `ViewName.as_view` (with or without parens) — extracts the view class name.
+ * The PATH_CALL_REGEX captures up to `[\w.]+` which includes the `.as_view` part.
+ */
+const AS_VIEW_REGEX = /\b(\w+)\.as_view/;
+/**
+ * Matches `permission_classes = [...]` or `permission_classes = (...)`
+ */
+const PERMISSION_CLASSES_REGEX = /permission_classes\s*=\s*[\[\(]([^\]\)]*)[\]\)]/;
+/**
+ * Matches `authentication_classes = [...]` or `authentication_classes = (...)`
+ */
+const AUTH_CLASSES_REGEX = /authentication_classes\s*=\s*[\[\(]([^\]\)]*)[\]\)]/;
+/**
+ * Detects auth on a class-based view by scanning the class body.
+ * Checks for:
+ *   - permission_classes = [IsAuthenticated, ...] → hasAuth true
+ *   - permission_classes = [AllowAny] → hasAuth false
+ *   - authentication_classes = [...] → hasAuth true
+ *   - No permission_classes → hasAuth false
+ */
+function detectCBVAuth(classBody) {
+    const bodyText = classBody.join('\n');
+    // Check authentication_classes — if present, auth is required
+    if (AUTH_CLASSES_REGEX.test(bodyText)) {
+        return true;
+    }
+    // Check permission_classes
+    const permMatch = bodyText.match(PERMISSION_CLASSES_REGEX);
+    if (permMatch) {
+        const perms = permMatch[1];
+        // AllowAny = no auth required
+        if (perms.includes('AllowAny')) {
+            return false;
+        }
+        // Any other permission class = auth required
+        if (perms.trim().length > 0) {
+            return true;
+        }
+    }
+    // No permission_classes → default Django behavior (no auth)
+    return false;
+}
+/**
+ * Extracts HTTP methods from a class body by looking for method definitions
+ * (def get, def post, etc.). Falls back to generic view inheritance.
+ */
+function extractCBVMethods(className, baseClasses, classBody) {
+    // First: check if any base class is a known DRF generic view
+    for (const base of baseClasses.split(',').map(s => s.trim())) {
+        const baseName = base.split('.').pop() || base;
+        if (GENERIC_VIEW_METHODS[baseName]) {
+            return GENERIC_VIEW_METHODS[baseName];
+        }
+    }
+    // Second: look for explicit method definitions in the class body
+    const methods = [];
+    for (const line of classBody) {
+        const match = line.match(METHOD_DEF_REGEX);
+        if (match) {
+            methods.push(match[1].toUpperCase());
+        }
+    }
+    // If no methods found and class extends ModelViewSet/ViewSet, generate all 6
+    const baseClassesUpper = baseClasses.toLowerCase();
+    if (baseClassesUpper.includes('modelviewset') ||
+        baseClassesUpper.includes('viewset')) {
+        return ['GET', 'POST', 'GET', 'PUT', 'PATCH', 'DELETE'];
+    }
+    // If methods found, return them. If not, default to GET (Django path() default)
+    return methods.length > 0 ? methods : ['GET'];
+}
+/**
+ * v0.6.0: Extracts class-based view routes from a Django source file.
+ *
+ * Detects:
+ *   - ModelViewSet via router.register() — generates 6 CRUD routes
+ *   - APIView subclasses with explicit method definitions
+ *   - DRF generic views (ListCreateAPIView, RetrieveUpdateDestroyAPIView, etc.)
+ *
+ * Limitation: Only single-file detection. Cross-file CBV detection
+ * (ViewSet in views.py, registered in urls.py) requires two-pass scanning
+ * and is planned for a future release.
+ *
+ * @param code       Raw Python source text
+ * @param filename   Relative path
+ * @param authPatterns  User-configured auth patterns
+ * @returns Array of Route objects from class-based views
+ */
+function extractCBVRoutes(code, filename) {
+    const lines = code.split('\n');
+    const routes = [];
+    // Build a map of class name → { baseClasses, body, startLine }
+    const classes = new Map();
+    for (let i = 0; i < lines.length; i++) {
+        const match = lines[i].match(CLASS_DEF_REGEX);
+        if (!match)
+            continue;
+        const className = match[1];
+        const baseClasses = match[2];
+        const body = [];
+        const startLine = i + 1;
+        // Collect class body (indented lines after class definition)
+        for (let j = i + 1; j < lines.length; j++) {
+            const bodyLine = lines[j];
+            // Stop at next class def or unindented line
+            if (bodyLine.length > 0 && !bodyLine.startsWith(' ') && !bodyLine.startsWith('\t')) {
+                break;
+            }
+            if (bodyLine.match(/^class\s+/))
+                break;
+            body.push(bodyLine);
+        }
+        classes.set(className, { baseClasses, body, startLine });
+    }
+    // 1. ModelViewSet via router.register()
+    for (let i = 0; i < lines.length; i++) {
+        const match = lines[i].match(ROUTER_REGISTER_REGEX);
+        if (!match)
+            continue;
+        const prefixRaw = match[1];
+        const viewSetName = match[2];
+        const line = i + 1;
+        // Strip raw-string prefix
+        const cleanPrefix = prefixRaw.replace(/^r['"]/, '').replace(/['"]$/, '');
+        const normalizedPrefix = ensureLeadingSlash(cleanPrefix);
+        // Find the ViewSet class to check auth
+        const viewSet = classes.get(viewSetName);
+        const hasAuth = viewSet ? detectCBVAuth(viewSet.body) : false;
+        // ModelViewSet generates all 6 CRUD routes
+        routes.push({ method: 'GET', path: `${normalizedPrefix}/`, file: filename, line, hasAuth }, { method: 'POST', path: `${normalizedPrefix}/`, file: filename, line, hasAuth }, { method: 'GET', path: `${normalizedPrefix}/{pk}/`, file: filename, line, hasAuth }, { method: 'PUT', path: `${normalizedPrefix}/{pk}/`, file: filename, line, hasAuth }, { method: 'PATCH', path: `${normalizedPrefix}/{pk}/`, file: filename, line, hasAuth }, { method: 'DELETE', path: `${normalizedPrefix}/{pk}/`, file: filename, line, hasAuth });
+    }
+    // 2. APIView / Generic views via .as_view() in path() calls
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        // Check for path('url/', ViewName.as_view())
+        const pathMatch = line.match(PATH_CALL_REGEX);
+        if (!pathMatch)
+            continue;
+        const rawPath = pathMatch[1];
+        const viewRef = pathMatch[2];
+        if (viewRef === 'include')
+            continue;
+        // Check if this is a .as_view() call
+        const asViewMatch = viewRef.match(AS_VIEW_REGEX);
+        if (!asViewMatch)
+            continue;
+        const className = asViewMatch[1];
+        // Process the path
+        let processedPath = rawPath;
+        if (rawPath.startsWith('^') || rawPath.endsWith('$')) {
+            processedPath = stripRegexAnchors(rawPath);
+        }
+        processedPath = convertDjangoParams(processedPath);
+        processedPath = ensureLeadingSlash(processedPath);
+        const lineNum = i + 1;
+        // Find the class and extract methods
+        const cls = classes.get(className);
+        if (!cls) {
+            // Class not in this file (cross-file — known limitation)
+            // Default to GET
+            routes.push({
+                method: 'GET',
+                path: processedPath,
+                file: filename,
+                line: lineNum,
+                hasAuth: false,
+            });
+            continue;
+        }
+        const methods = extractCBVMethods(className, cls.baseClasses, cls.body);
+        const hasAuth = detectCBVAuth(cls.body);
+        for (const method of methods) {
+            routes.push({
+                method,
+                path: processedPath,
+                file: filename,
+                line: lineNum,
+                hasAuth,
+            });
+        }
+    }
+    return routes;
+}
 /**
  * Parse a Django urls.py source string and return the routes detected in it.
  *
@@ -272,17 +482,10 @@ async function parseRoutesFromDjangoFile(code, filename, authPatterns, viewFileC
     const routes = [];
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
-        // Check for router.register() FIRST (DRF ViewSet auto-generation).
-        const registerMatch = line.match(ROUTER_REGISTER_REGEX);
-        if (registerMatch) {
-            const prefix = registerMatch[1];
-            const lineNum = i + 1;
-            const viewSetName = registerMatch[2];
-            const hasAuth = detectDjangoAuth(lines, i, authPatterns, code, viewSetName, viewFileContent);
-            const viewSetRoutes = generateViewSetRoutes(prefix, filename, lineNum, hasAuth);
-            routes.push(...viewSetRoutes);
+        // v0.6.0: router.register() is now handled by extractCBVRoutes() below.
+        // Skip it here to avoid duplicate routes.
+        if (ROUTER_REGISTER_REGEX.test(line))
             continue;
-        }
         // Check for path() / re_path() / url() calls.
         const pathMatch = line.match(PATH_CALL_REGEX);
         if (!pathMatch)
@@ -292,6 +495,25 @@ async function parseRoutesFromDjangoFile(code, filename, authPatterns, viewFileC
         // Skip include() — it's a cross-file mount, not a route.
         if (viewRef === 'include')
             continue;
+        // v0.6.0: Skip .as_view() routes ONLY if the class is in the same file
+        // (extractCBVRoutes handles same-file CBVs). If the class is in another
+        // file (cross-file), fall through to normal path() handling with
+        // cross-file auth detection via detectDjangoAuth.
+        if (viewRef.includes('.as_view')) {
+            // Extract class name and check if it's defined in this file
+            const asViewMatch = viewRef.match(AS_VIEW_REGEX);
+            if (asViewMatch) {
+                const className = asViewMatch[1];
+                // Check if this class is defined in the current file
+                const classInFile = code.includes(`class ${className}(`);
+                if (classInFile) {
+                    // Same file — extractCBVRoutes will handle it
+                    continue;
+                }
+                // Cross-file — fall through to normal path() handling
+                // This preserves the v0.3.1 cross-file auth detection behavior
+            }
+        }
         let processedPath;
         // If it's a re_path/url with regex, strip anchors first.
         if (rawPath.startsWith('^') || rawPath.endsWith('$')) {
@@ -315,6 +537,9 @@ async function parseRoutesFromDjangoFile(code, filename, authPatterns, viewFileC
             hasAuth,
         });
     }
+    // v0.6.0: Extract class-based view routes and merge
+    const cbvRoutes = extractCBVRoutes(code, filename);
+    routes.push(...cbvRoutes);
     return routes;
 }
 function dedupRoutes(routes) {
