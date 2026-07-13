@@ -144,6 +144,12 @@ shadowaudit --dir ./src --spec ./openapi.json
 # Force a specific framework
 shadowaudit --dir ./src --spec ./openapi.json --framework express
 
+# Only show NEW findings since last scan (perfect for PRs)
+shadowaudit --dir ./src --spec ./openapi.json --diff
+
+# Don't have a spec? Generate one from your code
+shadowaudit --dir ./src --framework express --generate-spec > openapi.json
+
 # Output as JSON (pipe to jq for CI integrations)
 shadowaudit --dir ./src --spec ./openapi.json --format json | jq '.findings | length'
 
@@ -264,7 +270,7 @@ Structured JSON for CI dashboards and log aggregators:
 {
   "scanMeta": {
     "tool": "shadowaudit",
-    "version": "0.3.0",
+    "version": "0.6.1",
     "timestamp": "2026-01-15T12:00:00.000Z",
     "stats": { "total": 7, "documented": 5, "undocumented": 2, "critical": 2, "high": 0, "info": 0 }
   },
@@ -302,7 +308,7 @@ Below is the actual terminal output from an end-to-end scan. The test project ha
 ```
 [INFO] No config file found, using defaults
 ╔════════════════════════════════╗
-║     shadowaudit v0.3.0        ║
+║     shadowaudit v0.6.1        ║
 ║     API Shadow Route Scanner   ║
 ╚════════════════════════════════╝
 [INFO] Directory : /tmp/auth-test

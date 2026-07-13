@@ -119,8 +119,8 @@ export default function Home(): React.JSX.Element {
               <p className="featureBody">Posts a findings table directly on your pull request.</p>
             </div>
             <div className="featureCard">
-              <h3 className="featureTitle">Express · FastAPI · Django · Flask</h3>
-              <p className="featureBody">4 frameworks. Auto-detection. Auto-spec generation.</p>
+              <h3 className="featureTitle">--diff Mode + Auto-spec</h3>
+              <p className="featureBody">Show only new findings on PRs. Generate specs from code. 4 frameworks.</p>
             </div>
           </div>
         </div>
