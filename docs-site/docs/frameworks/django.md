@@ -96,7 +96,55 @@ LoginRequiredMixin    PermissionRequiredMixin jwt_required       requires_auth
 
 ## Known limitations
 
-- **Cross-file auth detection** — auth declared in `views.py` is not detected when scanning `urls.py` (tracked in the roadmap)
-- **`include('app.urls')` prefixes** — not yet reconciled (tracked in [issue #1](https://github.com/darkmaster0345/shadow-Audit/issues/1))
-- **Method detection** — Django `path()` doesn't bind to a single HTTP method. Without inspecting the view class, routes store method as `'GET'` as a default. DRF ViewSets get all 6 standard methods.
-- **Class-based view methods** — not yet detected (would need to inspect `def get`, `def post` on the view class)
+- **Cross-file CBV detection** — class-based views defined in `views.py` and registered in `urls.py` use the v0.3.1 cross-file auth detection path. Same-file CBV detection (class + `router.register()` / `.as_view()` in same file) is fully supported.
+- **`include('app.urls')` prefixes** — reconciled since v0.3.1 ✅
+- **Class-based view methods** — fully supported since v0.6.0 ✅ (ModelViewSet, APIView, DRF generics)
+- **Cross-file auth detection** — supported since v0.3.1 ✅ (scans `views.py` for `permission_classes`, `@login_required`, etc.)
+
+## Class-based views (v0.6.0+)
+
+shadowaudit detects Django REST Framework class-based views:
+
+### ModelViewSet
+
+```python
+class UserViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAuthenticated]
+
+router = DefaultRouter()
+router.register(r'users', UserViewSet)
+```
+
+Generates all 6 CRUD routes: `GET/POST /users/`, `GET/PUT/PATCH/DELETE /users/{pk}/`
+
+### APIView
+
+```python
+class UserListView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request): pass
+    def post(self, request): pass
+
+urlpatterns = [path('users/', UserListView.as_view())]
+```
+
+Methods detected from `def get`, `def post`, etc. in the class body.
+
+### DRF generic views
+
+| Class | Methods |
+|-------|---------|
+| `ListAPIView` | GET |
+| `CreateAPIView` | POST |
+| `ListCreateAPIView` | GET + POST |
+| `RetrieveAPIView` | GET |
+| `UpdateAPIView` | PUT + PATCH |
+| `DestroyAPIView` | DELETE |
+| `RetrieveUpdateDestroyAPIView` | GET + PUT + PATCH + DELETE |
+
+### Auth detection for CBVs
+
+- `permission_classes = [IsAuthenticated]` → `hasAuth: true`
+- `permission_classes = [AllowAny]` → `hasAuth: false`
+- `authentication_classes = [...]` → `hasAuth: true`
+- No `permission_classes` → `hasAuth: false`

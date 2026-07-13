@@ -94,3 +94,25 @@ Exit code: 1
 - [Configuration →](./configuration) — Set up `.shadowauditrc` for your project
 - [CI Integration →](./ci-integration/github-actions) — Add shadowaudit to your GitHub Actions workflow
 - [Output Formats →](./output-formats/terminal) — Learn about table, JSON, and SARIF output
+
+## `--diff` mode (PR workflows)
+
+Show only **new** findings since the last scan — perfect for PR review:
+
+```bash
+# First run — full scan, cache saved
+shadowaudit --dir ./src --spec ./openapi.json --diff
+
+# Second run — only NEW findings shown, resolved findings shown as ✓
+shadowaudit --dir ./src --spec ./openapi.json --diff
+```
+
+Exit code is based on **new findings only** — pre-existing findings won't fail your CI on every PR.
+
+## `--generate-spec` (no spec yet?)
+
+Don't have an OpenAPI spec? Generate one from your code:
+
+```bash
+shadowaudit --dir ./src --framework express --generate-spec > openapi.json
+```

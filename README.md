@@ -116,8 +116,8 @@ Developers spin up quick test endpoints and forget to remove them. These **shado
 
 - **Express.js** ✅ (AST-based route extraction via Babel, mount prefix reconciliation, auth detection)
 - **FastAPI** ✅ (decorator-based route extraction, `Depends()` auth detection, `include_router` prefix reconciliation)
-- **Django** ✅ (`path()`/`re_path()`/`url()` extraction, DRF router support, `include()` prefix reconciliation, cross-file auth via `views.py`)
-- **Flask** ✅ (`@app.route()` / `@bp.route()` decorator extraction, `methods=` multi-method, `@login_required` auth detection)
+- **Django** ✅ (`path()`/`re_path()`/`url()` extraction, DRF router support, class-based views (ModelViewSet, APIView, generics), `include()` prefix reconciliation, cross-file auth via `views.py`)
+- **Flask** ✅ (`@app.route()` / `@bp.route()` decorator extraction, `methods=` multi-method (list + tuple syntax), `@login_required` auth detection)
 
 ---
 
@@ -166,8 +166,35 @@ Options:
   --spec <path>       Path to OpenAPI/Swagger spec file
   --format <type>     Output format: table, json, sarif (default: "table")
   --fail-on <level>   Fail CI pipeline on: critical, high, info (default: "critical")
-  --framework <name>  Force framework: express, fastapi, django (default: "auto")
+  --framework <name>  Force framework: express, fastapi, django, flask (default: "auto")
+  --generate-spec     Generate OpenAPI spec from scanned routes (no comparison)
+  --diff              Show only new findings since last scan (requires --spec)
   -h, --help          display help for command
+```
+
+### `--diff` mode (v0.6.0+)
+
+Show **only new findings** since the last scan — perfect for PR workflows where you don't want to see the same 50 pre-existing findings on every PR.
+
+```bash
+# First run — full scan, cache saved
+shadowaudit --dir ./src --spec ./openapi.json --diff
+
+# Second run — only NEW findings shown
+shadowaudit --dir ./src --spec ./openapi.json --diff
+```
+
+- Cache stored at `.shadowaudit-cache.json` (auto-added to `.gitignore`)
+- Resolved findings shown as green ✓ section
+- Exit code based on NEW findings only (pre-existing findings don't fail CI)
+- For GitHub Actions: use `actions/cache` to persist `.shadowaudit-cache.json` between runs
+
+### `--generate-spec` (v0.4.0+)
+
+Don't have an OpenAPI spec? Generate one from your code:
+
+```bash
+shadowaudit --dir ./src --framework express --generate-spec > openapi.json
 ```
 
 ### Exit codes
@@ -399,11 +426,12 @@ shadowaudit/
 │   ├── action.ts             # GitHub Action entry point
 │   ├── config.ts             # cosmiconfig loader (CLI flags + .shadowaudit.yml)
 │   ├── comparator.ts         # Delta comparator (route diffing + severity scoring)
+│   ├── diff.ts               # --diff mode (local cache + new/resolved detection)
 │   ├── types.ts              # Shared TypeScript interfaces
 │   ├── scanners/
 │   │   ├── express.ts        # Express.js route extractor (Babel AST + mount prefixes)
 │   │   ├── fastapi.ts        # FastAPI route extractor (decorators + include_router)
-│   │   ├── django.ts         # Django route extractor (path() + include() + cross-file auth)
+│   │   ├── django.ts         # Django route extractor (path() + CBV + cross-file auth)
 │   │   ├── flask.ts          # Flask route extractor (@app.route + methods=)
 │   │   └── auth.ts           # Auth middleware detector (AST + string-based)
 │   ├── parsers/
@@ -422,10 +450,12 @@ shadowaudit/
 ├── tests/                    # 128 tests across 15 files
 │   ├── config.test.ts
 │   ├── comparator.test.ts
+│   ├── diff.test.ts
 │   ├── scanners/
 │   │   ├── express.test.ts
 │   │   ├── fastapi.test.ts
 │   │   ├── django.test.ts
+│   │   ├── django-cbv.test.ts
 │   │   ├── flask.test.ts
 │   │   └── auth.test.ts
 │   ├── parsers/
