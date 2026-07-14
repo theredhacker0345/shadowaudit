@@ -11,6 +11,7 @@ import { scanExpress } from './scanners/express';
 import { scanFastAPI } from './scanners/fastapi';
 import { scanDjango } from './scanners/django';
 import { scanFlask } from './scanners/flask';
+import { scanNestJS } from './scanners/nestjs';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
 import { runFormatter } from './formatters/index';
@@ -28,7 +29,7 @@ program
   .option('--spec <path>', 'Path to OpenAPI/Swagger spec file')
   .option('--format <type>', 'Output format: table, json, sarif')
   .option('--fail-on <level>', 'Fail CI pipeline on: critical, high, info')
-  .option('--framework <name>', 'Force framework: express, fastapi, django, flask')
+  .option('--framework <name>', 'Force framework: express, fastapi, django, flask, nestjs')
   .option('--generate-spec', 'Generate OpenAPI spec from scanned routes (no comparison)')
   .option('--diff', 'Show only new findings since last scan (requires persistent cache)');
 
@@ -50,10 +51,18 @@ program
  */
 async function detectFramework(
   dir: string,
-): Promise<'express' | 'fastapi' | 'django' | 'flask' | null> {
+): Promise<'express' | 'fastapi' | 'django' | 'flask' | 'nestjs' | null> {
   const pkgJsonPath = path.join(dir, 'package.json');
   if (fs.existsSync(pkgJsonPath)) {
-    return 'express';
+    try {
+      const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'));
+      const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+      if (deps['@nestjs/core']) return 'nestjs';
+      if (deps['express']) return 'express';
+      return 'express'; // Default for Node.js projects
+    } catch {
+      return 'express';
+    }
   }
 
   const reqPath = path.join(dir, 'requirements.txt');
@@ -215,6 +224,22 @@ async function main(): Promise<void> {
     );
     logger.success(
       `Found ${scannedRoutes.length} Flask routes in ${config.dir}`,
+    );
+    scannedRoutes.forEach((r) => {
+      const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
+      logger.info(
+        `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
+      );
+    });
+  } else if (framework === 'nestjs') {
+    logger.info('Running NestJS route scanner...');
+    scannedRoutes = await scanNestJS(
+      config.dir!,
+      config.ignore!,
+      config.authPatterns!,
+    );
+    logger.success(
+      `Found ${scannedRoutes.length} NestJS routes in ${config.dir}`,
     );
     scannedRoutes.forEach((r) => {
       const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';

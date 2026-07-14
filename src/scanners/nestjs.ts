@@ -1,0 +1,380 @@
+import { readFile } from 'fs/promises';
+import globCb, { GlobOptions } from 'glob';
+import * as path from 'path';
+import { Route } from '../types';
+import { logger } from '../utils/logger';
+
+function glob(pattern: string, options: GlobOptions): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    globCb(pattern, options, (err: Error | null, matches: string[] | undefined) => {
+      if (err) reject(err);
+      else resolve(matches ?? []);
+    });
+  });
+}
+
+/**
+ * Hardcoded NestJS auth patterns.
+ * NestJS uses Guards for auth — @UseGuards(JwtAuthGuard), @UseGuards(AuthGuard), etc.
+ */
+const HARDCODED_PATTERNS: readonly string[] = [
+  '@UseGuards',
+  'JwtAuthGuard',
+  'AuthGuard',
+  'RolesGuard',
+  'PermissionGuard',
+  'JwtStrategy',
+  'AuthService',
+  'accessToken',
+  'isAuthenticated',
+  'Public',
+  '@Public()',
+];
+
+const AUTH_WINDOW_BELOW = 5;
+
+/**
+ * Matches NestJS route decorators:
+ *
+ *   @Get('/users')
+ *   @Post('/users')
+ *   @Put('/users/:id')
+ *   @Delete('/users/:id')
+ *   @Patch('/users/:id')
+ *   @All('/users')
+ *   @Head('/users')
+ *   @Options('/users')
+ *
+ * Also matches without a path (controller-level prefix only):
+ *   @Get()
+ *
+ * Capture groups:
+ *   1 — HTTP method (get, post, put, delete, patch, all, head, options)
+ *   2 — path string (single or double quoted, or empty if no path)
+ */
+const NESTJS_ROUTE_REGEX =
+  /^(\s*)@(Get|Post|Put|Delete|Patch|All|Head|Options)\s*(?:\(\s*['"](.*?)['"]\s*\))?/;
+
+/**
+ * Matches NestJS controller decorators:
+ *
+ *   @Controller('users')
+ *   @Controller('api/v1/users')
+ *   @Controller()
+ *
+ * Capture groups:
+ *   1 — controller path prefix (without leading/trailing slashes)
+ */
+const CONTROLLER_REGEX =
+  /^(\s*)@Controller\s*\(\s*['"]?([^'")\s]*)['"]?\s*\)/;
+
+/**
+ * Matches NestJS Guard decorators on methods or classes:
+ *
+ *   @UseGuards(JwtAuthGuard)
+ *   @UseGuards(AuthGuard('jwt'))
+ *   @UseGuards(RolesGuard, JwtAuthGuard)
+ */
+const USE_GUARDS_REGEX = /@UseGuards\s*\(/;
+
+/**
+ * Matches @Public() decorator (NestJS public route marker)
+ */
+const PUBLIC_REGEX = /@Public\s*\(\s*\)/;
+
+/**
+ * Detects auth on a NestJS route by scanning the decorator line and a few
+ * lines above (for @UseGuards on the method) and checking if the controller
+ * class has @UseGuards (applies to all methods in the controller).
+ */
+function detectNestJSAuth(
+  lines: string[],
+  decoratorLineIdx: number,
+  controllerHasGuards: boolean,
+  authPatterns: string[],
+): boolean {
+  // Check a few lines above AND below the route decorator for method-level
+  // @UseGuards and @Public(). In NestJS, decorators are often stacked:
+  //   @Get('public')
+  //   @Public()
+  //   publicRoute() {}
+  //
+  //   @Post('secure')
+  //   @UseGuards(JwtAuthGuard)
+  //   secureRoute() {}
+  //
+  // v0.7.0: Strip import lines to prevent false positives from import
+  // statements like `import { JwtAuthGuard } from './jwt-auth.guard'`
+  const startIdx = Math.max(0, decoratorLineIdx - 5);
+  const endIdx = Math.min(lines.length - 1, decoratorLineIdx + 3); // +3 for stacked decorators below
+  const windowLines: string[] = [];
+  for (let i = startIdx; i <= endIdx; i++) {
+    const line = lines[i] ?? '';
+    // Skip import lines — they contain class names that match auth patterns
+    // but have nothing to do with per-route auth
+    if (line.trim().startsWith('import ')) continue;
+    windowLines.push(line);
+  }
+  const windowText = windowLines.join('\n');
+
+  // Check for @Public() — if present, route is public (no auth)
+  if (PUBLIC_REGEX.test(windowText)) {
+    return false;
+  }
+
+  // Check for @UseGuards on the method
+  if (USE_GUARDS_REGEX.test(windowText)) {
+    return true;
+  }
+
+  // Check user-configured patterns in the window
+  for (const p of authPatterns) {
+    if (p && windowText.includes(p)) return true;
+  }
+
+  // Check hardcoded patterns in the window
+  for (const p of HARDCODED_PATTERNS) {
+    if (windowText.includes(p)) return true;
+  }
+
+  // If controller has @UseGuards, all methods inherit auth
+  // (unless overridden by @Public())
+  if (controllerHasGuards) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Parse a NestJS TypeScript source string and return the routes detected in it.
+ *
+ * NestJS uses a two-level routing system:
+ *   1. @Controller('prefix') — sets a path prefix for all routes in the class
+ *   2. @Get('/path'), @Post('/path'), etc. — individual route handlers
+ *
+ * The full route path = controller prefix + method path.
+ *
+ * Auth detection:
+ *   - @UseGuards on the controller class → all methods have auth
+ *   - @UseGuards on the method → that method has auth
+ *   - @Public() on the method → overrides controller-level guards (no auth)
+ */
+export async function parseRoutesFromNestJS(
+  code: string,
+  filename: string,
+  authPatterns: string[],
+): Promise<Route[]> {
+  const lines = code.split('\n');
+  const routes: Route[] = [];
+
+  // First pass: find all controller classes and their prefixes + guard status
+  interface ControllerInfo {
+    name: string;
+    prefix: string;
+    hasGuards: boolean;
+    startLine: number;
+    endLine: number;
+  }
+
+  const controllers: ControllerInfo[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const controllerMatch = lines[i].match(CONTROLLER_REGEX);
+    if (!controllerMatch) continue;
+
+    // Find the class name — look at the next few lines (decorators may be between)
+    let className = 'Unknown';
+    let classLineIdx = -1;
+    for (let j = i + 1; j < Math.min(i + 10, lines.length); j++) {
+      const classNameMatch = lines[j].match(/export\s+class\s+(\w+)/);
+      if (classNameMatch) {
+        className = classNameMatch[1];
+        classLineIdx = j;
+        break;
+      }
+    }
+
+    const prefix = controllerMatch[2] || '';
+
+    // Check if @UseGuards is on the controller — it can be above OR below
+    // the @Controller decorator (NestJS allows multiple decorators stacked)
+    let hasGuards = false;
+    // Check lines above @Controller
+    for (let j = Math.max(0, i - 5); j <= i; j++) {
+      if (USE_GUARDS_REGEX.test(lines[j])) {
+        hasGuards = true;
+        break;
+      }
+    }
+    // Also check lines between @Controller and the class definition
+    if (!hasGuards && classLineIdx >= 0) {
+      for (let j = i + 1; j < classLineIdx; j++) {
+        if (USE_GUARDS_REGEX.test(lines[j])) {
+          hasGuards = true;
+          break;
+        }
+      }
+    }
+
+    // Find the end of the class (next class or end of file)
+    // Start searching from the class definition line, not from i+2
+    let endLine = lines.length - 1;
+    const searchStart = classLineIdx >= 0 ? classLineIdx + 1 : i + 2;
+    for (let j = searchStart; j < lines.length; j++) {
+      if (/^export\s+class\s+\w+/.test(lines[j].trim())) {
+        endLine = j - 1;
+        break;
+      }
+    }
+
+    controllers.push({
+      name: className,
+      prefix,
+      hasGuards,
+      startLine: i,
+      endLine,
+    });
+  }
+
+  // Second pass: find route decorators within each controller
+  for (const controller of controllers) {
+    for (let i = controller.startLine; i <= controller.endLine; i++) {
+      const match = lines[i].match(NESTJS_ROUTE_REGEX);
+      if (!match) continue;
+
+      const method = match[2].toUpperCase();
+      const methodPath = match[3] || ''; // Empty if @Get() with no path
+
+      // Combine controller prefix + method path
+      let fullPath = '';
+      if (controller.prefix && methodPath) {
+        fullPath = `/${controller.prefix}/${methodPath}`;
+      } else if (controller.prefix) {
+        fullPath = `/${controller.prefix}`;
+      } else if (methodPath) {
+        fullPath = `/${methodPath}`;
+      } else {
+        fullPath = '/';
+      }
+
+      // Normalize: remove double slashes, trailing slash (unless root)
+      fullPath = fullPath.replace(/\/+/g, '/');
+      if (fullPath.length > 1 && fullPath.endsWith('/')) {
+        fullPath = fullPath.slice(0, -1);
+      }
+
+      // Convert Express :param syntax to OpenAPI {param} (NestJS uses Express syntax)
+      fullPath = fullPath.replace(/:(\w+)/g, '{$1}');
+
+      const lineNum = i + 1;
+      const hasAuth = detectNestJSAuth(lines, i, controller.hasGuards, authPatterns);
+
+      routes.push({
+        method,
+        path: fullPath,
+        file: filename,
+        line: lineNum,
+        hasAuth,
+      });
+    }
+  }
+
+  // Also handle routes outside of controllers (shouldn't happen in NestJS, but be safe)
+  // Skip for now — all NestJS routes must be inside @Controller classes
+
+  return routes;
+}
+
+function dedupRoutes(routes: Route[]): Route[] {
+  const seen = new Set<string>();
+  const result: Route[] = [];
+  for (const r of routes) {
+    const key = `${r.method}|${r.path}|${r.file}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(r);
+    }
+  }
+  return result;
+}
+
+function shouldExcludeFile(absPath: string, ignore: string[]): boolean {
+  const segments = absPath.split(path.sep);
+  for (const ig of ignore) {
+    if (segments.includes(ig)) return true;
+  }
+  if (segments.includes('test') || segments.includes('tests')) return true;
+  if (segments.includes('__tests__')) return true;
+  const basename = path.basename(absPath);
+  if (basename.endsWith('.spec.ts') || basename.endsWith('.test.ts')) return true;
+  if (basename.endsWith('.e2e-spec.ts')) return true;
+  return false;
+}
+
+/**
+ * Recursively scan a directory for NestJS route definitions.
+ *
+ * Detects @Controller('prefix') + @Get('/path') / @Post('/path') / etc.
+ * Combines controller prefix with method path for full route path.
+ * Detects @UseGuards for auth, @Public() for public routes.
+ *
+ * Supports:
+ *   - Controller-level @UseGuards (applies to all methods)
+ *   - Method-level @UseGuards (overrides per method)
+ *   - @Public() decorator (marks route as public, overrides guards)
+ *   - Express :param syntax (converted to {param} for OpenAPI)
+ */
+export async function scanNestJS(
+  dir: string,
+  ignore: string[],
+  authPatterns: string[],
+): Promise<Route[]> {
+  const absDir = path.resolve(dir);
+  const allRoutes: Route[] = [];
+
+  let allFiles: string[];
+  try {
+    allFiles = await glob('**/*.{ts,js}', {
+      cwd: absDir,
+      absolute: true,
+      dot: false,
+      nodir: true,
+    });
+  } catch {
+    logger.warn(`Could not scan directory: ${absDir}`);
+    return [];
+  }
+
+  for (const absPath of allFiles) {
+    if (shouldExcludeFile(absPath, ignore)) continue;
+
+    let content: string;
+    try {
+      content = await readFile(absPath, 'utf-8');
+    } catch {
+      logger.warn(`Could not read: ${absPath}`);
+      continue;
+    }
+
+    // Quick filter: skip files that don't contain @Controller or route decorators
+    if (!content.includes('@Controller') && !content.includes('@Get') && !content.includes('@Post')) {
+      continue;
+    }
+
+    const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
+    const routes = await parseRoutesFromNestJS(content, relPath, authPatterns);
+    allRoutes.push(...routes);
+  }
+
+  const deduped = dedupRoutes(allRoutes);
+
+  deduped.sort((a, b) => {
+    if (a.file !== b.file) return a.file < b.file ? -1 : 1;
+    return a.line - b.line;
+  });
+
+  return deduped;
+}
+
+export default scanNestJS;

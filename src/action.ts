@@ -29,6 +29,7 @@ import { scanExpress } from './scanners/express';
 import { scanFastAPI } from './scanners/fastapi';
 import { scanDjango } from './scanners/django';
 import { scanFlask } from './scanners/flask';
+import { scanNestJS } from './scanners/nestjs';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
 import { runFormatter } from './formatters/index';
@@ -64,10 +65,17 @@ const DEFAULT_IGNORE: string[] = ['node_modules', 'dist', '.git', 'coverage'];
  */
 async function detectFramework(
   dir: string,
-): Promise<'express' | 'fastapi' | 'django' | 'flask' | null> {
+): Promise<'express' | 'fastapi' | 'django' | 'flask' | 'nestjs' | null> {
   const pkgJsonPath = path.join(dir, 'package.json');
   if (fs.existsSync(pkgJsonPath)) {
-    return 'express';
+    try {
+      const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'));
+      const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+      if (deps['@nestjs/core']) return 'nestjs';
+      return 'express';
+    } catch {
+      return 'express';
+    }
   }
 
   const reqPath = path.join(dir, 'requirements.txt');
@@ -220,6 +228,16 @@ async function runAction(): Promise<void> {
     );
     logger.success(
       `Found ${scannedRoutes.length} Flask routes in ${config.dir}`,
+    );
+  } else if (framework === 'nestjs') {
+    logger.info('Running NestJS route scanner...');
+    scannedRoutes = await scanNestJS(
+      config.dir!,
+      config.ignore!,
+      config.authPatterns!,
+    );
+    logger.success(
+      `Found ${scannedRoutes.length} NestJS routes in ${config.dir}`,
     );
   }
 

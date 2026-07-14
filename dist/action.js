@@ -62,6 +62,7 @@ const express_1 = require("./scanners/express");
 const fastapi_1 = require("./scanners/fastapi");
 const django_1 = require("./scanners/django");
 const flask_1 = require("./scanners/flask");
+const nestjs_1 = require("./scanners/nestjs");
 const spec_1 = require("./parsers/spec");
 const comparator_1 = require("./comparator");
 const index_1 = require("./formatters/index");
@@ -94,7 +95,16 @@ const DEFAULT_IGNORE = ['node_modules', 'dist', '.git', 'coverage'];
 async function detectFramework(dir) {
     const pkgJsonPath = path.join(dir, 'package.json');
     if (fs.existsSync(pkgJsonPath)) {
-        return 'express';
+        try {
+            const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'));
+            const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+            if (deps['@nestjs/core'])
+                return 'nestjs';
+            return 'express';
+        }
+        catch {
+            return 'express';
+        }
     }
     const reqPath = path.join(dir, 'requirements.txt');
     if (fs.existsSync(reqPath)) {
@@ -224,6 +234,11 @@ async function runAction() {
         logger_1.logger.info('Running Flask route scanner...');
         scannedRoutes = await (0, flask_1.scanFlask)(config.dir, config.ignore, config.authPatterns);
         logger_1.logger.success(`Found ${scannedRoutes.length} Flask routes in ${config.dir}`);
+    }
+    else if (framework === 'nestjs') {
+        logger_1.logger.info('Running NestJS route scanner...');
+        scannedRoutes = await (0, nestjs_1.scanNestJS)(config.dir, config.ignore, config.authPatterns);
+        logger_1.logger.success(`Found ${scannedRoutes.length} NestJS routes in ${config.dir}`);
     }
     // STEP 2 — Compare against spec (if provided)
     let result;

@@ -40,7 +40,7 @@ Then review the generated spec, fill in response schemas, and use it for delta c
 Add to `.github/workflows/security.yml`:
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v0.6.1
+- uses: darkmaster0345/shadow-Audit@v0.7.0
   with:
     dir: './src'
     spec: './openapi.json'
@@ -118,6 +118,7 @@ Developers spin up quick test endpoints and forget to remove them. These **shado
 - **FastAPI** ✅ (decorator-based route extraction, `Depends()` auth detection, `include_router` prefix reconciliation)
 - **Django** ✅ (`path()`/`re_path()`/`url()` extraction, DRF router support, class-based views (ModelViewSet, APIView, generics), `include()` prefix reconciliation, cross-file auth via `views.py`)
 - **Flask** ✅ (`@app.route()` / `@bp.route()` decorator extraction, `methods=` multi-method (list + tuple syntax), `@login_required` auth detection)
+- **NestJS** ✅ (`@Controller()` + `@Get()` / `@Post()` decorator extraction, `@UseGuards()` auth detection, `@Public()` override, controller prefix + method path combination)
 
 ---
 
@@ -172,7 +173,7 @@ Options:
   --spec <path>       Path to OpenAPI/Swagger spec file
   --format <type>     Output format: table, json, sarif (default: "table")
   --fail-on <level>   Fail CI pipeline on: critical, high, info (default: "critical")
-  --framework <name>  Force framework: express, fastapi, django, flask (default: "auto")
+  --framework <name>  Force framework: express, fastapi, django, flask, nestjs (default: "auto")
   --generate-spec     Generate OpenAPI spec from scanned routes (no comparison)
   --diff              Show only new findings since last scan (requires --spec)
   -h, --help          display help for command
@@ -308,7 +309,7 @@ Below is the actual terminal output from an end-to-end scan. The test project ha
 ```
 [INFO] No config file found, using defaults
 ╔════════════════════════════════╗
-║     shadowaudit v0.6.1        ║
+║     shadowaudit v0.7.0        ║
 ║     API Shadow Route Scanner   ║
 ╚════════════════════════════════╝
 [INFO] Directory : /tmp/auth-test
@@ -453,7 +454,7 @@ shadowaudit/
 │   │   └── comment.ts        # PR comment bot
 │   └── utils/
 │       └── logger.ts         # Colored console output
-├── tests/                    # 128 tests across 15 files
+├── tests/                    # 139 tests across 16 files
 │   ├── config.test.ts
 │   ├── comparator.test.ts
 │   ├── diff.test.ts
@@ -478,7 +479,7 @@ shadowaudit/
 │   ├── shadowaudit.yml       # CI: build + test + self-scan
 │   └── deploy-docs.yml       # Docs auto-deploy to GitHub Pages
 ├── action.yml                # GitHub Marketplace Action definition
-├── ROADMAP.md                # v0.6.1 → v1.0.0 roadmap
+├── ROADMAP.md                # v0.7.0 → v1.0.0 roadmap
 ├── CONTRIBUTING.md           # How to add framework scanners
 ├── package.json
 ├── tsconfig.json
@@ -497,7 +498,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (128 tests across 15 test files)
+# Run tests (139 tests across 16 test files)
 npm test
 
 # Run in dev mode
