@@ -38,10 +38,10 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.parseRoutesFromFlask = parseRoutesFromFlask;
 exports.scanFlask = scanFlask;
-const promises_1 = require("fs/promises");
 const glob_1 = __importDefault(require("glob"));
 const path = __importStar(require("path"));
 const logger_1 = require("../utils/logger");
+const parallel_1 = require("./utils/parallel");
 function glob(pattern, options) {
     return new Promise((resolve, reject) => {
         (0, glob_1.default)(pattern, options, (err, matches) => {
@@ -214,7 +214,7 @@ function shouldExcludeFile(absPath, ignore) {
  * Supports methods=['GET', 'POST'] parameter for multi-method routes.
  * Converts Flask <param> syntax to {param}.
  */
-async function scanFlask(dir, ignore, authPatterns) {
+async function scanFlask(dir, ignore, authPatterns, concurrency = parallel_1.DEFAULT_CONCURRENCY) {
     const absDir = path.resolve(dir);
     const allRoutes = [];
     let allFiles;
@@ -230,17 +230,13 @@ async function scanFlask(dir, ignore, authPatterns) {
         logger_1.logger.warn(`Could not scan directory: ${absDir}`);
         return [];
     }
-    for (const absPath of allFiles) {
-        if (shouldExcludeFile(absPath, ignore))
+    // Filter out excluded files BEFORE reading to avoid wasted I/O
+    const filesToRead = allFiles.filter((abs) => !shouldExcludeFile(abs, ignore));
+    // v0.7.0: Parallel file reads (preserves input order for deterministic output)
+    const readResults = await (0, parallel_1.readFilesParallel)(filesToRead, concurrency);
+    for (const { absPath, content } of readResults) {
+        if (content === null)
             continue;
-        let content;
-        try {
-            content = await (0, promises_1.readFile)(absPath, 'utf-8');
-        }
-        catch {
-            logger_1.logger.warn(`Could not read: ${absPath}`);
-            continue;
-        }
         const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
         const routes = await parseRoutesFromFlask(content, relPath, authPatterns);
         allRoutes.push(...routes);

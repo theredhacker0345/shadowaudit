@@ -38,6 +38,6 @@ export declare function detectFastAPIMountPoints(fileContent: string, filePath: 
  *   - `router = APIRouter(prefix='/api')` constructor prefixes are applied
  *   - Cross-file import resolution (`from .routes import router`) is supported
  */
-export declare function scanFastAPI(dir: string, ignore: string[], authPatterns: string[]): Promise<Route[]>;
+export declare function scanFastAPI(dir: string, ignore: string[], authPatterns: string[], concurrency?: number): Promise<Route[]>;
 export default scanFastAPI;
 //# sourceMappingURL=fastapi.d.ts.map

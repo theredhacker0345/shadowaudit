@@ -39,10 +39,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.extractCBVRoutes = extractCBVRoutes;
 exports.parseRoutesFromDjangoFile = parseRoutesFromDjangoFile;
 exports.scanDjango = scanDjango;
-const promises_1 = require("fs/promises");
 const glob_1 = __importDefault(require("glob"));
 const path = __importStar(require("path"));
 const logger_1 = require("../utils/logger");
+const parallel_1 = require("./utils/parallel");
 // glob v8 exposes a callback-style API; promisify it manually.
 function glob(pattern, options) {
     return new Promise((resolve, reject) => {
@@ -671,7 +671,7 @@ function resolveDjangoModule(modulePath, allFiles) {
  *   - include('app.urls') prefix reconciliation (Option B)
  *   - Cross-file auth detection via views.py (Option E)
  */
-async function scanDjango(dir, ignore, authPatterns) {
+async function scanDjango(dir, ignore, authPatterns, concurrency = parallel_1.DEFAULT_CONCURRENCY) {
     const absDir = path.resolve(dir);
     const allRoutes = [];
     let allAbsFiles;
@@ -691,18 +691,15 @@ async function scanDjango(dir, ignore, authPatterns) {
     const allRelFiles = allAbsFiles
         .filter((abs) => !shouldExcludeFile(abs, ignore))
         .map((abs) => path.relative(absDir, abs).replace(/\\/g, '/'));
+    // v0.7.0: Parallel file reads (preserves input order for deterministic output)
+    const filesToRead = allAbsFiles.filter((abs) => !shouldExcludeFile(abs, ignore));
     const fileContentCache = new Map();
-    for (const absPath of allAbsFiles) {
-        if (shouldExcludeFile(absPath, ignore))
+    const readResults = await (0, parallel_1.readFilesParallel)(filesToRead, concurrency);
+    for (const { absPath, content } of readResults) {
+        if (content === null)
             continue;
         const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
-        try {
-            const content = await (0, promises_1.readFile)(absPath, 'utf-8');
-            fileContentCache.set(relPath, content);
-        }
-        catch {
-            // Skip unreadable files
-        }
+        fileContentCache.set(relPath, content);
     }
     // Track include() mount points across all urls.py files
     const allIncludeMounts = [];

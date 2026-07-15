@@ -39,10 +39,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.parseRoutesFromPython = parseRoutesFromPython;
 exports.detectFastAPIMountPoints = detectFastAPIMountPoints;
 exports.scanFastAPI = scanFastAPI;
-const promises_1 = require("fs/promises");
 const glob_1 = __importDefault(require("glob"));
 const path = __importStar(require("path"));
 const logger_1 = require("../utils/logger");
+const parallel_1 = require("./utils/parallel");
 // glob v8 exposes a callback-style API; promisify it manually so we get a
 // clean Promise<string[]> without depending on @types/glob. (Same pattern
 // as src/scanners/express.ts.)
@@ -525,7 +525,7 @@ function applyFastAPIMountPrefixes(routes, mountPoints, routerAssignments, impor
  *   - `router = APIRouter(prefix='/api')` constructor prefixes are applied
  *   - Cross-file import resolution (`from .routes import router`) is supported
  */
-async function scanFastAPI(dir, ignore, authPatterns) {
+async function scanFastAPI(dir, ignore, authPatterns, concurrency = parallel_1.DEFAULT_CONCURRENCY) {
     const absDir = path.resolve(dir);
     const allRoutes = [];
     const allMountPoints = [];
@@ -548,17 +548,13 @@ async function scanFastAPI(dir, ignore, authPatterns) {
     const allRelFiles = allAbsFiles
         .filter((abs) => !shouldExcludeFile(abs, ignore))
         .map((abs) => path.relative(absDir, abs).replace(/\\/g, '/'));
-    for (const absPath of allAbsFiles) {
-        if (shouldExcludeFile(absPath, ignore))
+    // Filter out excluded files BEFORE reading to avoid wasted I/O
+    const filesToRead = allAbsFiles.filter((abs) => !shouldExcludeFile(abs, ignore));
+    // v0.7.0: Parallel file reads (preserves input order for deterministic output)
+    const readResults = await (0, parallel_1.readFilesParallel)(filesToRead, concurrency);
+    for (const { absPath, content } of readResults) {
+        if (content === null)
             continue;
-        let content;
-        try {
-            content = await (0, promises_1.readFile)(absPath, 'utf-8');
-        }
-        catch {
-            logger_1.logger.warn(`Could not read: ${absPath}`);
-            continue;
-        }
         const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
         // Extract routes
         const routes = await parseRoutesFromPython(content, relPath, authPatterns);

@@ -10,6 +10,6 @@ export declare function parseRoutesFromFlask(code: string, filename: string, aut
  * Supports methods=['GET', 'POST'] parameter for multi-method routes.
  * Converts Flask <param> syntax to {param}.
  */
-export declare function scanFlask(dir: string, ignore: string[], authPatterns: string[]): Promise<Route[]>;
+export declare function scanFlask(dir: string, ignore: string[], authPatterns: string[], concurrency?: number): Promise<Route[]>;
 export default scanFlask;
 //# sourceMappingURL=flask.d.ts.map

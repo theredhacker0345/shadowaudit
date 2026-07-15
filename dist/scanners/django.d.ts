@@ -59,6 +59,6 @@ export declare function parseRoutesFromDjangoFile(code: string, filename: string
  *   - include('app.urls') prefix reconciliation (Option B)
  *   - Cross-file auth detection via views.py (Option E)
  */
-export declare function scanDjango(dir: string, ignore: string[], authPatterns: string[]): Promise<Route[]>;
+export declare function scanDjango(dir: string, ignore: string[], authPatterns: string[], concurrency?: number): Promise<Route[]>;
 export default scanDjango;
 //# sourceMappingURL=django.d.ts.map

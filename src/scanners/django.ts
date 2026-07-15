@@ -1,8 +1,8 @@
-import { readFile } from 'fs/promises';
 import globCb, { GlobOptions } from 'glob';
 import * as path from 'path';
 import { Route } from '../types';
 import { logger } from '../utils/logger';
+import { readFilesParallel, DEFAULT_CONCURRENCY } from './utils/parallel';
 
 // glob v8 exposes a callback-style API; promisify it manually.
 function glob(pattern: string, options: GlobOptions): Promise<string[]> {
@@ -758,6 +758,7 @@ export async function scanDjango(
   dir: string,
   ignore: string[],
   authPatterns: string[],
+  concurrency: number = DEFAULT_CONCURRENCY,
 ): Promise<Route[]> {
   const absDir = path.resolve(dir);
   const allRoutes: Route[] = [];
@@ -780,16 +781,14 @@ export async function scanDjango(
     .filter((abs) => !shouldExcludeFile(abs, ignore))
     .map((abs) => path.relative(absDir, abs).replace(/\\/g, '/'));
 
+  // v0.7.0: Parallel file reads (preserves input order for deterministic output)
+  const filesToRead = allAbsFiles.filter((abs) => !shouldExcludeFile(abs, ignore));
   const fileContentCache = new Map<string, string>();
-  for (const absPath of allAbsFiles) {
-    if (shouldExcludeFile(absPath, ignore)) continue;
+  const readResults = await readFilesParallel(filesToRead, concurrency);
+  for (const { absPath, content } of readResults) {
+    if (content === null) continue;
     const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
-    try {
-      const content = await readFile(absPath, 'utf-8');
-      fileContentCache.set(relPath, content);
-    } catch {
-      // Skip unreadable files
-    }
+    fileContentCache.set(relPath, content);
   }
 
   // Track include() mount points across all urls.py files

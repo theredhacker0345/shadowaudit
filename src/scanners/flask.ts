@@ -1,8 +1,8 @@
-import { readFile } from 'fs/promises';
 import globCb, { GlobOptions } from 'glob';
 import * as path from 'path';
 import { Route } from '../types';
 import { logger } from '../utils/logger';
+import { readFilesParallel, DEFAULT_CONCURRENCY } from './utils/parallel';
 
 function glob(pattern: string, options: GlobOptions): Promise<string[]> {
   return new Promise((resolve, reject) => {
@@ -199,6 +199,7 @@ export async function scanFlask(
   dir: string,
   ignore: string[],
   authPatterns: string[],
+  concurrency: number = DEFAULT_CONCURRENCY,
 ): Promise<Route[]> {
   const absDir = path.resolve(dir);
   const allRoutes: Route[] = [];
@@ -216,16 +217,14 @@ export async function scanFlask(
     return [];
   }
 
-  for (const absPath of allFiles) {
-    if (shouldExcludeFile(absPath, ignore)) continue;
+  // Filter out excluded files BEFORE reading to avoid wasted I/O
+  const filesToRead = allFiles.filter((abs) => !shouldExcludeFile(abs, ignore));
 
-    let content: string;
-    try {
-      content = await readFile(absPath, 'utf-8');
-    } catch {
-      logger.warn(`Could not read: ${absPath}`);
-      continue;
-    }
+  // v0.7.0: Parallel file reads (preserves input order for deterministic output)
+  const readResults = await readFilesParallel(filesToRead, concurrency);
+
+  for (const { absPath, content } of readResults) {
+    if (content === null) continue;
 
     const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
     const routes = await parseRoutesFromFlask(content, relPath, authPatterns);

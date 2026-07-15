@@ -12,12 +12,14 @@ import { scanFastAPI } from './scanners/fastapi';
 import { scanDjango } from './scanners/django';
 import { scanFlask } from './scanners/flask';
 import { scanNestJS } from './scanners/nestjs';
+import { normalizeConcurrency } from './scanners/utils/parallel';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
 import { runFormatter } from './formatters/index';
 import { generateSpec } from './generators/spec';
 import { loadCache, saveCache, computeDiff, ensureGitignore, CACHE_FILENAME, CACHE_VERSION, DiffCache, DiffResult } from './diff';
-import { Config, Route } from './types';
+import { Config, Route, Finding, ComparisonResult } from './types';
+import { watchDirectory, installCleanExit } from './watch';
 
 const program = new Command();
 
@@ -31,7 +33,9 @@ program
   .option('--fail-on <level>', 'Fail CI pipeline on: critical, high, info')
   .option('--framework <name>', 'Force framework: express, fastapi, django, flask, nestjs')
   .option('--generate-spec', 'Generate OpenAPI spec from scanned routes (no comparison)')
-  .option('--diff', 'Show only new findings since last scan (requires persistent cache)');
+  .option('--diff', 'Show only new findings since last scan (requires persistent cache)')
+  .option('--concurrency <n>', 'Parallel file scan concurrency (default: 8, max: 64)', '8')
+  .option('--watch', 'Watch for file changes and re-scan automatically (debounced 300ms, Ctrl+C to exit)');
 
 /**
  * Auto-detects the web framework of a project by inspecting dependency
@@ -167,86 +171,68 @@ async function main(): Promise<void> {
 
   let scannedRoutes: Route[] = [];
 
-  if (framework === 'express') {
-    logger.info('Running Express.js route scanner...');
-    scannedRoutes = await scanExpress(
-      config.dir!,
-      config.ignore!,
-      config.authPatterns!,
+  // v0.7.0: --concurrency is parsed once and passed to whichever scanner runs.
+  const concurrency = normalizeConcurrency(options.concurrency);
+
+  /**
+   * v0.7.0: Run a single scan cycle. Extracted into a function so --watch
+   * mode can call it repeatedly on file-change events.
+   *
+   * Returns the scanned routes — comparison/formatting/exit-code logic stays
+   * in main() so we can reuse it for both one-shot and --watch runs.
+   */
+  async function runScan(fw: string): Promise<Route[]> {
+    if (fw === 'express') {
+      logger.info('Running Express.js route scanner...');
+      return scanExpress(config.dir!, config.ignore!, config.authPatterns!, concurrency);
+    }
+    if (fw === 'fastapi') {
+      logger.info('Running FastAPI route scanner...');
+      return scanFastAPI(config.dir!, config.ignore!, config.authPatterns!, concurrency);
+    }
+    if (fw === 'django') {
+      logger.info('Running Django route scanner...');
+      return scanDjango(config.dir!, config.ignore!, config.authPatterns!, concurrency);
+    }
+    if (fw === 'flask') {
+      logger.info('Running Flask route scanner...');
+      return scanFlask(config.dir!, config.ignore!, config.authPatterns!, concurrency);
+    }
+    if (fw === 'nestjs') {
+      logger.info('Running NestJS route scanner...');
+      return scanNestJS(config.dir!, config.ignore!, config.authPatterns!, concurrency);
+    }
+    return [];
+  }
+
+  scannedRoutes = await runScan(framework);
+  const frameworkLabel =
+    framework.charAt(0).toUpperCase() + framework.slice(1);
+  logger.success(
+    `Found ${scannedRoutes.length} ${frameworkLabel} routes in ${config.dir} (concurrency: ${concurrency})`,
+  );
+  scannedRoutes.forEach((r) => {
+    const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
+    logger.info(
+      `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
     );
-    logger.success(
-      `Found ${scannedRoutes.length} routes in ${config.dir}`,
-    );
-    scannedRoutes.forEach((r) => {
-      const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
-      logger.info(
-        `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
-      );
-    });
-  } else if (framework === 'fastapi') {
-    logger.info('Running FastAPI route scanner...');
-    scannedRoutes = await scanFastAPI(
-      config.dir!,
-      config.ignore!,
-      config.authPatterns!,
-    );
-    logger.success(
-      `Found ${scannedRoutes.length} FastAPI routes in ${config.dir}`,
-    );
-    scannedRoutes.forEach((r) => {
-      const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
-      logger.info(
-        `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
-      );
-    });
-  } else if (framework === 'django') {
-    logger.info('Running Django route scanner...');
-    scannedRoutes = await scanDjango(
-      config.dir!,
-      config.ignore!,
-      config.authPatterns!,
-    );
-    logger.success(
-      `Found ${scannedRoutes.length} Django routes in ${config.dir}`,
-    );
-    scannedRoutes.forEach((r) => {
-      const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
-      logger.info(
-        `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
-      );
-    });
-  } else if (framework === 'flask') {
-    logger.info('Running Flask route scanner...');
-    scannedRoutes = await scanFlask(
-      config.dir!,
-      config.ignore!,
-      config.authPatterns!,
-    );
-    logger.success(
-      `Found ${scannedRoutes.length} Flask routes in ${config.dir}`,
-    );
-    scannedRoutes.forEach((r) => {
-      const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
-      logger.info(
-        `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
-      );
-    });
-  } else if (framework === 'nestjs') {
-    logger.info('Running NestJS route scanner...');
-    scannedRoutes = await scanNestJS(
-      config.dir!,
-      config.ignore!,
-      config.authPatterns!,
-    );
-    logger.success(
-      `Found ${scannedRoutes.length} NestJS routes in ${config.dir}`,
-    );
-    scannedRoutes.forEach((r) => {
-      const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
-      logger.info(
-        `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
-      );
-    });
+  });
+
+  // v0.7.0: --watch validation — must run BEFORE the --generate-spec block
+  // below, otherwise --watch + --generate-spec would silently fall through
+  // to the generate-spec path and exit 0 (defeating the rejection).
+  if (options.watch) {
+    if (options.generateSpec) {
+      logger.error('--watch cannot be combined with --generate-spec');
+      process.exit(1);
+    }
+    if (options.format === 'json' || options.format === 'sarif') {
+      logger.error('--watch requires --format table (default). json/sarif output is not streamable.');
+      process.exit(1);
+    }
+    if (!config.spec) {
+      // Defer to the --diff/--spec check below — it will print the proper error
+    }
   }
 
   // v0.4.0: Auto-spec generation — generate OpenAPI spec from scanned routes
@@ -268,132 +254,213 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  if (!config.spec) {
+  // v0.7.0: --watch also requires --spec (separate from --diff)
+  if (options.watch && !config.spec) {
+    logger.error('--watch mode requires --spec to compare against');
+    process.exit(1);
+  }
+
+  if (!config.spec && !options.watch) {
     logger.warn(
       'No spec file provided — skipping delta comparison. Use --spec to enable.',
     );
     process.exit(0);
   }
 
-  // Load raw spec for prefix extraction, then the route list, then compare.
-  const rawSpec = await parseSpecRaw(config.spec);
-  const documentedRoutes = await parseSpec(config.spec);
-  const prefixes = rawSpec ? extractSpecPrefixes(rawSpec) : {};
+  // v0.7.0: --watch requires --spec to be meaningful (without a spec there
+  // is nothing to compare against). We also disallow --watch with --generate-spec
+  // (the spec output goes to stdout once and exits — it can't stream) and
+  // with json/sarif formats (impossible to read in a streaming log).
+  // (Note: these checks already ran above — this block is preserved as
+  // a defensive no-op marker for git blame clarity.)
 
-  const result = compareRoutes(scannedRoutes, documentedRoutes, {
-    specBasePath: prefixes.basePath,
-    specServerPrefix: prefixes.serverPrefix,
-  });
-
-  // v0.6.0: --diff mode
-  let diffResult: DiffResult | null = null;
-  let effectiveFindings = result.findings;
-  let isDiffFirstRun = false;
-
-  if (options.diff) {
-    // v0.6.1: --diff requires --spec check moved above (before !config.spec)
-    const cacheFile = path.join(process.cwd(), CACHE_FILENAME);
-    ensureGitignore(process.cwd());
-    const cache = loadCache(cacheFile);
-
-    const currentMeta = {
-      dir: config.dir || '.',
-      spec: config.spec,
-      framework,
-    };
-
-    if (!cache) {
-      // EDGE 1: First run
-      isDiffFirstRun = true;
-      logger.info('First run — no previous scan to compare. Showing all findings. Cache saved.');
-    } else if (cache.version !== CACHE_VERSION) {
-      // EDGE 3: Version mismatch
-      logger.warn(`Cache from older version (${cache.version}), running full scan`);
-    } else if (
-      cache.scanMeta.dir !== currentMeta.dir ||
-      cache.scanMeta.spec !== currentMeta.spec
-    ) {
-      // EDGE 4: Different scan target
-      logger.warn('Cache is from different scan target, running full scan');
-    } else {
-      // Normal diff — compute
-      const cachedFindings = cache.findings.map((cf) => ({
-        route: { method: cf.method, path: cf.path, file: cf.file, line: cf.line, hasAuth: cf.hasAuth },
-        severity: cf.severity,
-        reason: cf.severity === 'CRITICAL'
-          ? 'Undocumented route with no authentication middleware detected — publicly accessible shadow API'
-          : 'Undocumented route — missing from OpenAPI spec but authentication middleware is present',
-      }));
-
-      diffResult = computeDiff(result.findings, cachedFindings);
-      effectiveFindings = diffResult.newFindings;
-
-      logger.info('─'.repeat(50));
-      logger.info(`Diff: ${diffResult.newFindings.length} new, ${diffResult.resolvedFindings.length} resolved, ${diffResult.unchangedFindings.length} unchanged`);
-      logger.info('─'.repeat(50));
-    }
-
-    // Always save cache after scan
-    saveCache(cacheFile, result.findings, currentMeta);
-  }
-
-  logger.info('─'.repeat(50));
-  logger.info(`Total routes scanned : ${result.stats.total}`);
-  logger.info(`Documented           : ${result.stats.documented}`);
-  logger.info(`Undocumented         : ${result.stats.undocumented}`);
-  logger.info('─'.repeat(50));
-
-  // v0.5.0: Calculate exit code BEFORE formatting so JSON output includes it
-  // v0.6.0: In diff mode, exit code is based on NEW findings only
-  let shouldFail = false;
-  const findingsForExitCode = options.diff ? effectiveFindings : result.findings;
-  const criticalCount = findingsForExitCode.filter(f => f.severity === 'CRITICAL').length;
-  const highCount = findingsForExitCode.filter(f => f.severity === 'HIGH').length;
-
-  if (config.failOn === 'critical' && criticalCount > 0) {
-    shouldFail = true;
-  } else if (config.failOn === 'high' && (criticalCount > 0 || highCount > 0)) {
-    shouldFail = true;
-  } else if (config.failOn === 'info' && findingsForExitCode.length > 0) {
-    shouldFail = true;
-  }
-  const exitCode = shouldFail ? 1 : 0;
-
-  // Render the full findings report via the configured formatter
-  // Restore console.log first so JSON/SARIF output goes to real stdout.
-  if (isMachineReadable) {
-    console.log = origConsoleLog;
-  }
-
-  // v0.6.0: If diff mode, replace findings with diff findings for display
-  if (options.diff && diffResult) {
-    const diffResultAdjusted: typeof result = {
-      ...result,
-      findings: diffResult.newFindings,
-      stats: {
-        ...result.stats,
-        critical: diffResult.newFindings.filter(f => f.severity === 'CRITICAL').length,
-        high: diffResult.newFindings.filter(f => f.severity === 'HIGH').length,
-        info: diffResult.newFindings.filter(f => f.severity === 'INFO').length,
-      },
-    };
-    runFormatter(diffResultAdjusted, config, exitCode);
-
-    // Show resolved findings in table mode
-    if (config.format === 'table' && diffResult.resolvedFindings.length > 0) {
+  // v0.7.0: Extracted into a function so --watch can call it on every file-change event.
+  // Returns the exit code that WOULD be used (watch mode never actually exits on findings).
+  async function runComparisonAndFormat(
+    routes: Route[],
+    fw: string,
+    isWatchIteration: boolean = false,
+  ): Promise<number> {
+    if (isWatchIteration) {
+      // Print a separator so the user can tell scans apart in the streaming log
       console.log('');
-      console.log('✓ Resolved since last scan:');
-      diffResult.resolvedFindings.forEach(f => {
-        console.log(`  ✓ ${f.route.method} ${f.route.path} (${f.route.file}:${f.route.line})`);
-      });
+      console.log('═'.repeat(60));
+      console.log(`  ↻ Re-scan at ${new Date().toLocaleTimeString()} (watch mode)`);
+      console.log('═'.repeat(60));
     }
-  } else if (options.diff && isDiffFirstRun) {
-    runFormatter(result, config, exitCode);
-  } else {
-    runFormatter(result, config, exitCode);
+
+    // Reload spec on every watch iteration — the user may have edited it
+    const rawSpec = await parseSpecRaw(config.spec!);
+    const documentedRoutes = await parseSpec(config.spec!);
+    const prefixes = rawSpec ? extractSpecPrefixes(rawSpec) : {};
+
+    const result = compareRoutes(routes, documentedRoutes, {
+      specBasePath: prefixes.basePath,
+      specServerPrefix: prefixes.serverPrefix,
+    });
+
+    // v0.6.0: --diff mode
+    let diffResult: DiffResult | null = null;
+    let effectiveFindings: Finding[] = result.findings;
+    let isDiffFirstRun = false;
+
+    if (options.diff) {
+      const cacheFile = path.join(process.cwd(), CACHE_FILENAME);
+      ensureGitignore(process.cwd());
+      const cache = loadCache(cacheFile);
+
+      const currentMeta = {
+        dir: config.dir || '.',
+        spec: config.spec || '',
+        framework: fw,
+      };
+
+      if (!cache) {
+        isDiffFirstRun = true;
+        logger.info('First run — no previous scan to compare. Showing all findings. Cache saved.');
+      } else if (cache.version !== CACHE_VERSION) {
+        logger.warn(`Cache from older version (${cache.version}), running full scan`);
+      } else if (
+        cache.scanMeta.dir !== currentMeta.dir ||
+        cache.scanMeta.spec !== currentMeta.spec
+      ) {
+        logger.warn('Cache is from different scan target, running full scan');
+      } else {
+        const cachedFindings = cache.findings.map((cf) => ({
+          route: { method: cf.method, path: cf.path, file: cf.file, line: cf.line, hasAuth: cf.hasAuth },
+          severity: cf.severity,
+          reason: cf.severity === 'CRITICAL'
+            ? 'Undocumented route with no authentication middleware detected — publicly accessible shadow API'
+            : 'Undocumented route — missing from OpenAPI spec but authentication middleware is present',
+        }));
+
+        diffResult = computeDiff(result.findings, cachedFindings);
+        effectiveFindings = diffResult.newFindings;
+
+        logger.info('─'.repeat(50));
+        logger.info(`Diff: ${diffResult.newFindings.length} new, ${diffResult.resolvedFindings.length} resolved, ${diffResult.unchangedFindings.length} unchanged`);
+        logger.info('─'.repeat(50));
+      }
+
+      saveCache(cacheFile, result.findings, currentMeta);
+    }
+
+    logger.info('─'.repeat(50));
+    logger.info(`Total routes scanned : ${result.stats.total}`);
+    logger.info(`Documented           : ${result.stats.documented}`);
+    logger.info(`Undocumented         : ${result.stats.undocumented}`);
+    logger.info('─'.repeat(50));
+
+    // v0.5.0: Calculate exit code BEFORE formatting so JSON output includes it
+    // v0.6.0: In diff mode, exit code is based on NEW findings only
+    let shouldFail = false;
+    const findingsForExitCode = options.diff ? effectiveFindings : result.findings;
+    const criticalCount = findingsForExitCode.filter(f => f.severity === 'CRITICAL').length;
+    const highCount = findingsForExitCode.filter(f => f.severity === 'HIGH').length;
+
+    if (config.failOn === 'critical' && criticalCount > 0) {
+      shouldFail = true;
+    } else if (config.failOn === 'high' && (criticalCount > 0 || highCount > 0)) {
+      shouldFail = true;
+    } else if (config.failOn === 'info' && findingsForExitCode.length > 0) {
+      shouldFail = true;
+    }
+    const exitCode = shouldFail ? 1 : 0;
+
+    // Restore console.log for machine-readable formats (one-shot mode only;
+    // --watch already errored out above for json/sarif)
+    if (isMachineReadable) {
+      console.log = origConsoleLog;
+    }
+
+    // v0.6.0: If diff mode, replace findings with diff findings for display
+    if (options.diff && diffResult) {
+      const diffResultAdjusted: ComparisonResult = {
+        ...result,
+        findings: diffResult.newFindings,
+        stats: {
+          ...result.stats,
+          critical: diffResult.newFindings.filter(f => f.severity === 'CRITICAL').length,
+          high: diffResult.newFindings.filter(f => f.severity === 'HIGH').length,
+          info: diffResult.newFindings.filter(f => f.severity === 'INFO').length,
+        },
+      };
+      runFormatter(diffResultAdjusted, config, exitCode);
+
+      if (config.format === 'table' && diffResult.resolvedFindings.length > 0) {
+        console.log('');
+        console.log('✓ Resolved since last scan:');
+        diffResult.resolvedFindings.forEach(f => {
+          console.log(`  ✓ ${f.route.method} ${f.route.path} (${f.route.file}:${f.route.line})`);
+        });
+      }
+    } else {
+      runFormatter(result, config, exitCode);
+    }
+
+    return exitCode;
   }
 
-  process.exit(exitCode);
+  const initialExitCode = await runComparisonAndFormat(scannedRoutes, framework, false);
+
+  // v0.7.0: --watch mode
+  if (options.watch) {
+    // In watch mode we NEVER exit non-zero on findings — that would kill the
+    // watcher in CI, but --watch is for dev-time feedback, not CI gating.
+    // The exit code is reported via the formatter for visibility but the
+    // process stays alive.
+    logger.info('');
+    logger.info('👁  Watching for file changes (debounced 300ms, Ctrl+C to exit)');
+    logger.info('');
+
+    let scanInProgress = false;
+    let pendingRescan = false;
+
+    const triggerRescan = async () => {
+      if (scanInProgress) {
+        // If a save happens mid-scan, queue one more scan after the current
+        // one finishes. This guarantees we always end at the latest state.
+        pendingRescan = true;
+        return;
+      }
+      scanInProgress = true;
+      try {
+        const freshRoutes = await runScan(framework);
+        const fwLabel = framework.charAt(0).toUpperCase() + framework.slice(1);
+        logger.success(
+          `Found ${freshRoutes.length} ${fwLabel} routes (re-scan)`,
+        );
+        await runComparisonAndFormat(freshRoutes, framework, true);
+      } catch (err: unknown) {
+        logger.warn(
+          `Re-scan failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      } finally {
+        scanInProgress = false;
+        if (pendingRescan) {
+          pendingRescan = false;
+          // Schedule one more scan to catch changes that arrived mid-scan
+          setTimeout(triggerRescan, 50);
+        }
+      }
+    };
+
+    const watcher = watchDirectory(config.dir!, triggerRescan);
+
+    installCleanExit(() => {
+      logger.info('');
+      logger.info('✋ Watch stopped. Exiting cleanly.');
+      watcher.close();
+    }, 0);
+
+    // The fs.watch handle (persistent: true) keeps the event loop alive.
+    // No need for a keepAlive interval — it would just add noise.
+    // Return without calling process.exit() — the watcher + SIGINT handler
+    // take over from here.
+    return;
+  }
+
+  process.exit(initialExitCode);
 }
 
 main();

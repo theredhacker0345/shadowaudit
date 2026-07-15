@@ -40,13 +40,13 @@ exports.parseRoutesFromCode = parseRoutesFromCode;
 exports.detectMountPoints = detectMountPoints;
 exports.applyMountPrefixes = applyMountPrefixes;
 exports.scanExpress = scanExpress;
-const promises_1 = require("fs/promises");
 const glob_1 = __importDefault(require("glob"));
 const path = __importStar(require("path"));
 const parser_1 = require("@babel/parser");
 const traverse_1 = __importDefault(require("@babel/traverse"));
 const logger_1 = require("../utils/logger");
 const auth_1 = require("./auth");
+const parallel_1 = require("./utils/parallel");
 // @babel/traverse ships with __esModule:true and exports.default = traverse,
 // so `import traverse from '@babel/traverse'` resolves correctly under
 // esModuleInterop. We keep the defensive unwrap in case the bundle shape
@@ -581,7 +581,7 @@ function applyMountPrefixes(routes, mountPoints, allFiles) {
  *      Dedup runs AFTER prefix application so prefixed routes dedup correctly.
  *   G. Sort by file (alphabetical) then line (ascending).
  */
-async function scanExpress(dir, ignore, authPatterns = []) {
+async function scanExpress(dir, ignore, authPatterns = [], concurrency = parallel_1.DEFAULT_CONCURRENCY) {
     const absDir = path.resolve(dir);
     const allRoutes = [];
     const allMountPoints = [];
@@ -602,17 +602,12 @@ async function scanExpress(dir, ignore, authPatterns = []) {
     const allRelFiles = allAbsFiles
         .filter((abs) => !shouldExcludeFile(abs, ignore))
         .map((abs) => path.relative(absDir, abs).replace(/\\/g, '/'));
-    for (const absPath of allAbsFiles) {
-        if (shouldExcludeFile(absPath, ignore))
+    // v0.7.0: Parallel file reads (preserves input order for deterministic output)
+    const filesToRead = allAbsFiles.filter((abs) => !shouldExcludeFile(abs, ignore));
+    const readResults = await (0, parallel_1.readFilesParallel)(filesToRead, concurrency);
+    for (const { absPath, content } of readResults) {
+        if (content === null)
             continue;
-        let content;
-        try {
-            content = await (0, promises_1.readFile)(absPath, 'utf-8');
-        }
-        catch {
-            logger_1.logger.warn(`Could not read: ${absPath}`);
-            continue;
-        }
         const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
         // Extract routes from this file.
         const routes = await parseRoutesFromCode(content, relPath, authPatterns);

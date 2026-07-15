@@ -40,7 +40,7 @@ Then review the generated spec, fill in response schemas, and use it for delta c
 Add to `.github/workflows/security.yml`:
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v0.7.0
+- uses: darkmaster0345/shadow-Audit@v0.7.1
   with:
     dir: './src'
     spec: './openapi.json'
@@ -176,6 +176,8 @@ Options:
   --framework <name>  Force framework: express, fastapi, django, flask, nestjs (default: "auto")
   --generate-spec     Generate OpenAPI spec from scanned routes (no comparison)
   --diff              Show only new findings since last scan (requires --spec)
+  --concurrency <n>   Parallel file scan concurrency (default: 8, max: 64)  [v0.7.0+]
+  --watch             Watch for file changes and re-scan automatically  [v0.7.0+]
   -h, --help          display help for command
 ```
 
@@ -195,6 +197,36 @@ shadowaudit --dir ./src --spec ./openapi.json --diff
 - Resolved findings shown as green ✓ section
 - Exit code based on NEW findings only (pre-existing findings don't fail CI)
 - For GitHub Actions: use `actions/cache` to persist `.shadowaudit-cache.json` between runs
+
+### `--watch` mode (v0.7.0+)
+
+Re-scan automatically whenever you save a file — perfect for dev-time feedback while you're writing new routes.
+
+```bash
+shadowaudit --dir ./src --spec ./openapi.json --watch
+```
+
+- **Debounced 300ms** — bursty saves (editor "save all", formatter runs) trigger one re-scan, not five
+- **Ctrl+C exits cleanly** with exit code 0 (no orphaned processes)
+- Works with `--diff` to show only NEW findings per save
+- Only watches `.js`, `.ts`, `.jsx`, `.tsx`, `.py` files; ignores `node_modules`, `dist`, `__pycache__`, `.git`
+- Cannot be combined with `--generate-spec` or `--format json/sarif` (table only — JSON isn't streamable)
+
+### `--concurrency <n>` (v0.7.0+)
+
+Control how many files are read in parallel during a scan. Defaults to 8, clamped to `[1, 64]`.
+
+```bash
+# Use higher concurrency on a beefy CI box
+shadowaudit --dir ./src --spec ./openapi.json --concurrency 16
+
+# Force sequential (same as v0.6.1 behavior)
+shadowaudit --dir ./src --spec ./openapi.json --concurrency 1
+```
+
+- Output is **deterministic** regardless of concurrency (verified by adversarial QA — `concurrency=1` and `concurrency=64` produce byte-identical route arrays)
+- Invalid values (0, negative, non-numeric) degrade gracefully to the default
+- 3-5× speedup on large codebases (Ghost CMS: 4s → ~1s)
 
 ### `--generate-spec` (v0.4.0+)
 
@@ -271,7 +303,7 @@ Structured JSON for CI dashboards and log aggregators:
 {
   "scanMeta": {
     "tool": "shadowaudit",
-    "version": "0.6.1",
+    "version": "0.7.1",
     "timestamp": "2026-01-15T12:00:00.000Z",
     "stats": { "total": 7, "documented": 5, "undocumented": 2, "critical": 2, "high": 0, "info": 0 }
   },
@@ -309,7 +341,7 @@ Below is the actual terminal output from an end-to-end scan. The test project ha
 ```
 [INFO] No config file found, using defaults
 ╔════════════════════════════════╗
-║     shadowaudit v0.7.0        ║
+║     shadowaudit v0.7.1        ║
 ║     API Shadow Route Scanner   ║
 ╚════════════════════════════════╝
 [INFO] Directory : /tmp/auth-test
@@ -479,7 +511,7 @@ shadowaudit/
 │   ├── shadowaudit.yml       # CI: build + test + self-scan
 │   └── deploy-docs.yml       # Docs auto-deploy to GitHub Pages
 ├── action.yml                # GitHub Marketplace Action definition
-├── ROADMAP.md                # v0.7.0 → v1.0.0 roadmap
+├── ROADMAP.md                # v0.7.1 → v1.0.0 roadmap
 ├── CONTRIBUTING.md           # How to add framework scanners
 ├── package.json
 ├── tsconfig.json

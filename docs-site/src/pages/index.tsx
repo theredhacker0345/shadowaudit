@@ -119,8 +119,8 @@ export default function Home(): React.JSX.Element {
               <p className="featureBody">Posts a findings table directly on your pull request.</p>
             </div>
             <div className="featureCard">
-              <h3 className="featureTitle">--diff Mode + Auto-spec</h3>
-              <p className="featureBody">Show only new findings on PRs. Generate specs from code. 4 frameworks.</p>
+              <h3 className="featureTitle">--diff + --watch + Auto-spec</h3>
+              <p className="featureBody">PR-only diff, dev-time watch mode, generate specs from code. 5 frameworks.</p>
             </div>
           </div>
         </div>
@@ -132,7 +132,7 @@ export default function Home(): React.JSX.Element {
             <div className="realWorldLabel">Shadow Routes Found in Ghost CMS</div>
           </div>
           <p className="realWorldText">
-            88% false positive reduction after AST-based auth detection. 4 frameworks, --diff mode for PRs, Django class-based views, auto-spec generation. Production-tested on Ghost CMS, FastAPI, Express, and Flask.
+            88% false positive reduction after AST-based auth detection. 5 frameworks (Express, FastAPI, Django, Flask, NestJS), --diff mode for PRs, --watch mode for dev-time feedback, parallel scanning, Django class-based views, auto-spec generation. Production-tested on Ghost CMS, FastAPI, Express, and Flask.
           </p>
           <Link className="realWorldLink" to="/blog/ghost-cms-scan">
             Read the full writeup →

@@ -68,6 +68,6 @@ export declare function applyMountPrefixes(routes: Route[], mountPoints: MountPo
  *      Dedup runs AFTER prefix application so prefixed routes dedup correctly.
  *   G. Sort by file (alphabetical) then line (ascending).
  */
-export declare function scanExpress(dir: string, ignore: string[], authPatterns?: string[]): Promise<Route[]>;
+export declare function scanExpress(dir: string, ignore: string[], authPatterns?: string[], concurrency?: number): Promise<Route[]>;
 export default scanExpress;
 //# sourceMappingURL=express.d.ts.map

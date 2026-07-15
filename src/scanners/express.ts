@@ -1,4 +1,3 @@
-import { readFile } from 'fs/promises';
 import globCb, { GlobOptions } from 'glob';
 import * as path from 'path';
 import { parse } from '@babel/parser';
@@ -8,6 +7,7 @@ import type { CallExpression, File, Node } from '@babel/types';
 import { Route, MountPoint } from '../types';
 import { logger } from '../utils/logger';
 import { detectAuthInRoute, detectAuthFromCallArgs } from './auth';
+import { readFilesParallel, DEFAULT_CONCURRENCY } from './utils/parallel';
 
 // @babel/traverse ships with __esModule:true and exports.default = traverse,
 // so `import traverse from '@babel/traverse'` resolves correctly under
@@ -616,6 +616,7 @@ export async function scanExpress(
   dir: string,
   ignore: string[],
   authPatterns: string[] = [],
+  concurrency: number = DEFAULT_CONCURRENCY,
 ): Promise<Route[]> {
   const absDir = path.resolve(dir);
   const allRoutes: Route[] = [];
@@ -639,16 +640,12 @@ export async function scanExpress(
     .filter((abs) => !shouldExcludeFile(abs, ignore))
     .map((abs) => path.relative(absDir, abs).replace(/\\/g, '/'));
 
-  for (const absPath of allAbsFiles) {
-    if (shouldExcludeFile(absPath, ignore)) continue;
+  // v0.7.0: Parallel file reads (preserves input order for deterministic output)
+  const filesToRead = allAbsFiles.filter((abs) => !shouldExcludeFile(abs, ignore));
+  const readResults = await readFilesParallel(filesToRead, concurrency);
 
-    let content: string;
-    try {
-      content = await readFile(absPath, 'utf-8');
-    } catch {
-      logger.warn(`Could not read: ${absPath}`);
-      continue;
-    }
+  for (const { absPath, content } of readResults) {
+    if (content === null) continue;
 
     const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
 

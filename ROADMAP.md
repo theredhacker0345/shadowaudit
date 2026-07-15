@@ -1,9 +1,9 @@
 # shadowaudit Roadmap
 
-**Current version:** v0.6.1 (128 tests, 4 frameworks, --diff mode, Django CBVs, auto-spec generation)
-**Next planned:** v0.7.0
+**Current version:** v0.7.1 (187 tests, 5 frameworks, NestJS scanner, --watch mode, parallel scanning, adversarial QA fixes)
+**Next planned:** v0.8.0
 
-## What's shipped (v0.1.0 → v0.6.1)
+## What's shipped (v0.1.0 → v0.7.1)
 
 | Version | Key features |
 |---------|-------------|
@@ -17,6 +17,8 @@
 | v0.5.1 | Bug fixes: generate-spec stdout corruption, Flask tuple methods, FastAPI api_route auth leak, empty spec paths |
 | v0.6.0 | `--diff` mode (local cache, new/resolved findings), Django class-based views (ModelViewSet, APIView, DRF generics) |
 | v0.6.1 | Bug fixes: --diff without --spec exit code, Django FBV auth false positive with CBVs in same file |
+| v0.7.0 | NestJS scanner (5th framework), `--watch` mode (debounced re-scan), parallel file scanning (`--concurrency`) |
+| v0.7.1 | Adversarial QA bug fixes: NestJS sibling-route auth leak, `'Public'` pattern false positive, --watch+--generate-spec ordering, --watch process persistence |
 
 ### All issues closed
 - ✅ #1 — Mount prefix reconciliation (Express, FastAPI, Django all working)
@@ -27,25 +29,27 @@
 
 ---
 
-## v0.6.0 — Shipped
+## v0.7.1 — Shipped (adversarial QA bug fixes)
 
-Focus: **PR workflow + Django CBVs.** Transforms shadowaudit from a "run once" tool into an "every PR" tool.
+Four bugs caught by the v0.7.0 adversarial QA gauntlet (41 end-to-end checks) — would have shipped broken without the QA pass:
 
-- ✅ `--diff` mode (local cache, new/resolved findings, exit code based on new findings only)
-- ✅ Django class-based views (ModelViewSet, APIView, DRF generics, auth detection)
-- ✅ Bug fixes: --diff without --spec, Django FBV auth false positive (v0.6.1)
+- ✅ **NestJS sibling-route auth leak** — `@UseGuards` from a sibling `@Post()` decorator leaked into the auth window of a `@Delete(':id')` route below it, causing false-positive `[auth]` tags. Fixed via sibling-route decorator stripping (same bug class as FastAPI v0.5.1 and Express v0.3.0).
+- ✅ **NestJS `'Public'` pattern false positive** — the bare `'Public'` entry in `HARDCODED_PATTERNS` matched class names like `PublicController`, `PublicAPI`, `PublicRoute`, triggering false-positive auth detection. Removed the bare pattern; `@Public()` (with required parens) is still detected via `PUBLIC_REGEX`.
+- ✅ **`--watch + --generate-spec` silent fallthrough** — the `--generate-spec` block exited 0 before the `--watch` rejection check ran, so the combo silently produced a spec instead of erroring out. Moved `--watch` validation BEFORE the `--generate-spec` block.
+- ✅ **`--watch` process exit on startup** — `fs.watch` was called with `persistent: false` AND the keepAlive interval was `.unref()`'d, so the process exited immediately after the first scan completed. Set `persistent: true` and removed the keepAlive interval.
+
+QA verification: 41/41 gauntlet checks pass, 187/187 unit tests pass.
 
 ---
 
-## v0.7.0 — Enterprise Reach (NestJS + Watch Mode)
-**Priority: Expand to enterprise Node.js ecosystem**
+## v0.7.0 — Shipped
+**Focus: Enterprise Node.js reach (NestJS) + dev-time feedback (--watch) + performance (parallel scanning).**
 
-### Features
-- NestJS scanner (@Controller(), @Get(), @Post() decorator patterns)
-- `--watch` mode: re-scan on file save, debounced, Ctrl+C clean exit
-- Parallel file scanning for performance on large codebases
-
-### Tests target: 135+
+- ✅ NestJS scanner (@Controller(), @Get(), @Post() decorator patterns, @UseGuards auth, @Public() override)
+- ✅ `--watch` mode: re-scan on file save, debounced 300ms, Ctrl+C clean exit
+- ✅ Parallel file scanning (`--concurrency`, default 8, range 1-64)
+- ✅ Adversarial QA gauntlet (41 end-to-end checks)
+- ✅ Test count: 187 (target was 135+)
 
 ---
 

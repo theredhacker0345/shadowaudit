@@ -1,8 +1,8 @@
-import { readFile } from 'fs/promises';
 import globCb, { GlobOptions } from 'glob';
 import * as path from 'path';
 import { Route } from '../types';
 import { logger } from '../utils/logger';
+import { readFilesParallel, DEFAULT_CONCURRENCY } from './utils/parallel';
 
 function glob(pattern: string, options: GlobOptions): Promise<string[]> {
   return new Promise((resolve, reject) => {
@@ -16,6 +16,12 @@ function glob(pattern: string, options: GlobOptions): Promise<string[]> {
 /**
  * Hardcoded NestJS auth patterns.
  * NestJS uses Guards for auth — @UseGuards(JwtAuthGuard), @UseGuards(AuthGuard), etc.
+ *
+ * v0.7.0 ADVERSARIAL FIX: Removed the bare 'Public' pattern — it falsely
+ * matched class names like `PublicController`, `PublicAPI`, `PublicRoute`
+ * and triggered false-positive auth detection. The @Public() decorator is
+ * detected separately via PUBLIC_REGEX (with required parens), so removing
+ * the bare word from this list is safe.
  */
 const HARDCODED_PATTERNS: readonly string[] = [
   '@UseGuards',
@@ -27,7 +33,6 @@ const HARDCODED_PATTERNS: readonly string[] = [
   'AuthService',
   'accessToken',
   'isAuthenticated',
-  'Public',
   '@Public()',
 ];
 
@@ -86,6 +91,22 @@ const PUBLIC_REGEX = /@Public\s*\(\s*\)/;
  * Detects auth on a NestJS route by scanning the decorator line and a few
  * lines above (for @UseGuards on the method) and checking if the controller
  * class has @UseGuards (applies to all methods in the controller).
+ *
+ * v0.7.0 ADVERSARIAL FIX (sibling route stripping):
+ *   When scanning the window around a route decorator, we now STRIP lines
+ *   that belong to a DIFFERENT route's decorator stack. Without this, the
+ *   @UseGuards from `@Post() @UseGuards(JwtAuthGuard) create()` would leak
+ *   into the auth window of a sibling `@Delete(':id') remove()` below it,
+ *   causing false-positive auth detection on the DELETE route.
+ *
+ *   The stripping works by detecting sibling route decorator lines (@Get,
+ *   @Post, @Put, @Delete, @Patch, @All, @Head, @Options) that are NOT the
+ *   route decorator we're scanning for. When we encounter one, we skip it
+ *   AND any immediately-following stacked decorator lines (@UseGuards,
+ *   @Public, @Roles, etc.) until we hit a method-declaration line.
+ *
+ *   This mirrors the same fix applied to FastAPI in v0.5.1 (sibling
+ *   decorator stripping) and Express in v0.3.0 (paren-depth tracking).
  */
 function detectNestJSAuth(
   lines: string[],
@@ -93,28 +114,49 @@ function detectNestJSAuth(
   controllerHasGuards: boolean,
   authPatterns: string[],
 ): boolean {
-  // Check a few lines above AND below the route decorator for method-level
-  // @UseGuards and @Public(). In NestJS, decorators are often stacked:
-  //   @Get('public')
-  //   @Public()
-  //   publicRoute() {}
-  //
-  //   @Post('secure')
-  //   @UseGuards(JwtAuthGuard)
-  //   secureRoute() {}
-  //
-  // v0.7.0: Strip import lines to prevent false positives from import
-  // statements like `import { JwtAuthGuard } from './jwt-auth.guard'`
   const startIdx = Math.max(0, decoratorLineIdx - 5);
   const endIdx = Math.min(lines.length - 1, decoratorLineIdx + 3); // +3 for stacked decorators below
   const windowLines: string[] = [];
+
+  // Track whether we're inside a sibling route's decorator stack.
+  // Once we see a sibling route decorator, we skip ALL subsequent stacked
+  // decorator lines (@UseGuards, @Public, @Roles, etc.) until we hit a
+  // non-decorator line (the method signature).
+  let skippingSibling = false;
+
   for (let i = startIdx; i <= endIdx; i++) {
     const line = lines[i] ?? '';
+    const trimmed = line.trim();
+
     // Skip import lines — they contain class names that match auth patterns
-    // but have nothing to do with per-route auth
-    if (line.trim().startsWith('import ')) continue;
+    if (trimmed.startsWith('import ')) continue;
+
+    // Is this line a route decorator?
+    const isRouteDecorator = /^@(?:Get|Post|Put|Delete|Patch|All|Head|Options)\s*\(/.test(trimmed);
+
+    // Is this line any other decorator (@UseGuards, @Public, @Roles, etc.)?
+    const isOtherDecorator = /^@\w+\s*\(/.test(trimmed);
+
+    if (isRouteDecorator && i !== decoratorLineIdx) {
+      // This is a sibling route decorator — start skipping its stack
+      skippingSibling = true;
+      continue;
+    }
+
+    if (skippingSibling) {
+      // We're inside a sibling's decorator stack — keep skipping decorator
+      // lines until we hit the method signature (non-decorator, non-empty)
+      if (isOtherDecorator) continue;
+      if (trimmed === '') continue;
+      // Non-decorator, non-empty line = method signature — stop skipping
+      skippingSibling = false;
+      // Don't include the method body line either — it's not relevant
+      continue;
+    }
+
     windowLines.push(line);
   }
+
   const windowText = windowLines.join('\n');
 
   // Check for @Public() — if present, route is public (no auth)
@@ -329,6 +371,7 @@ export async function scanNestJS(
   dir: string,
   ignore: string[],
   authPatterns: string[],
+  concurrency: number = DEFAULT_CONCURRENCY,
 ): Promise<Route[]> {
   const absDir = path.resolve(dir);
   const allRoutes: Route[] = [];
@@ -346,16 +389,14 @@ export async function scanNestJS(
     return [];
   }
 
-  for (const absPath of allFiles) {
-    if (shouldExcludeFile(absPath, ignore)) continue;
+  // Filter out excluded files BEFORE reading to avoid wasted I/O
+  const filesToRead = allFiles.filter((abs) => !shouldExcludeFile(abs, ignore));
 
-    let content: string;
-    try {
-      content = await readFile(absPath, 'utf-8');
-    } catch {
-      logger.warn(`Could not read: ${absPath}`);
-      continue;
-    }
+  // v0.7.0: Parallel file reads (preserves input order for deterministic output)
+  const readResults = await readFilesParallel(filesToRead, concurrency);
+
+  for (const { absPath, content } of readResults) {
+    if (content === null) continue;
 
     // Quick filter: skip files that don't contain @Controller or route decorators
     if (!content.includes('@Controller') && !content.includes('@Get') && !content.includes('@Post')) {

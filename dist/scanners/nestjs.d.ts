@@ -27,6 +27,6 @@ export declare function parseRoutesFromNestJS(code: string, filename: string, au
  *   - @Public() decorator (marks route as public, overrides guards)
  *   - Express :param syntax (converted to {param} for OpenAPI)
  */
-export declare function scanNestJS(dir: string, ignore: string[], authPatterns: string[]): Promise<Route[]>;
+export declare function scanNestJS(dir: string, ignore: string[], authPatterns: string[], concurrency?: number): Promise<Route[]>;
 export default scanNestJS;
 //# sourceMappingURL=nestjs.d.ts.map
