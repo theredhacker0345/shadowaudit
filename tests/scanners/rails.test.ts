@@ -3,7 +3,12 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import * as path from 'path';
 import { scanRails, parseRoutesFromRuby } from '../../src/scanners/rails';
-import { detectRailsAuthInController } from '../../src/scanners/rails-auth';
+import {
+  detectRailsAuthInController,
+  detectRailsAuthWithInheritance,
+  parseParentClassName,
+  rubyClassNameToFilePath,
+} from '../../src/scanners/rails-auth';
 
 const DEFAULT_PATTERNS: string[] = [
   'authenticate',
@@ -723,5 +728,391 @@ class CustomController < ApplicationController
 end
 `;
     expect(detectRailsAuthInController(code, ['my_custom_auth_check'])).toBe(true);
+  });
+});
+
+// ─── Inheritance chain walking tests (v0.8.0 post-release fix) ───────
+
+describe('Rails controller inheritance walking', () => {
+  describe('parseParentClassName', () => {
+    it('extracts parent from class FooController < BarController', () => {
+      const code = `class UsersController < ApplicationController\nend`;
+      expect(parseParentClassName(code)).toBe('ApplicationController');
+    });
+
+    it('extracts parent from namespaced class', () => {
+      const code = `class Api::V1::UsersController < Api::BaseController\nend`;
+      expect(parseParentClassName(code)).toBe('Api::BaseController');
+    });
+
+    it('extracts parent from deeply nested inheritance', () => {
+      const code = `class Api::V2::Admin::AccountsController < Api::V1::Admin::AccountsController\nend`;
+      expect(parseParentClassName(code)).toBe('Api::V1::Admin::AccountsController');
+    });
+
+    it('returns null for ActionController::Base (framework terminator)', () => {
+      const code = `class ApplicationController < ActionController::Base\nend`;
+      expect(parseParentClassName(code)).toBeNull();
+    });
+
+    it('returns null for ActionController::API (framework terminator)', () => {
+      const code = `class ApiController < ActionController::API\nend`;
+      expect(parseParentClassName(code)).toBeNull();
+    });
+
+    it('returns ApplicationController as parent (NOT a terminator)', () => {
+      // ApplicationController is a real class that apps define — it CAN have auth
+      // (e.g. before_action :require_user!), so we walk into it.
+      const code = `class UsersController < ApplicationController\nend`;
+      expect(parseParentClassName(code)).toBe('ApplicationController');
+    });
+
+    it('returns null for class with no parent', () => {
+      const code = `class BareController\nend`;
+      expect(parseParentClassName(code)).toBeNull();
+    });
+
+    it('returns null for empty/malformed input', () => {
+      expect(parseParentClassName('')).toBeNull();
+      expect(parseParentClassName('not a class')).toBeNull();
+    });
+  });
+
+  describe('rubyClassNameToFilePath', () => {
+    it('converts ApplicationController → application_controller.rb', () => {
+      expect(rubyClassNameToFilePath('ApplicationController')).toBe('application_controller.rb');
+    });
+
+    it('converts Api::BaseController → api/base_controller.rb', () => {
+      expect(rubyClassNameToFilePath('Api::BaseController')).toBe('api/base_controller.rb');
+    });
+
+    it('converts Api::V1::UsersController → api/v1/users_controller.rb', () => {
+      expect(rubyClassNameToFilePath('Api::V1::UsersController')).toBe('api/v1/users_controller.rb');
+    });
+
+    it('converts Api::Fasp::BaseController → api/fasp/base_controller.rb', () => {
+      expect(rubyClassNameToFilePath('Api::Fasp::BaseController')).toBe('api/fasp/base_controller.rb');
+    });
+
+    it('converts Api::V2::Admin::AccountsController → api/v2/admin/accounts_controller.rb', () => {
+      expect(rubyClassNameToFilePath('Api::V2::Admin::AccountsController'))
+        .toBe('api/v2/admin/accounts_controller.rb');
+    });
+
+    it('handles V1-style acronyms', () => {
+      expect(rubyClassNameToFilePath('Api::V1::BaseController')).toBe('api/v1/base_controller.rb');
+    });
+
+    it('appends _controller if missing', () => {
+      // Some classes might not have "Controller" suffix — still work
+      expect(rubyClassNameToFilePath('Api::Base')).toBe('api/base_controller.rb');
+    });
+  });
+
+  describe('detectRailsAuthWithInheritance', () => {
+    it('returns true when controller itself has auth', () => {
+      const controllerMap = new Map<string, string>([
+        ['api/v1/users_controller.rb', `
+class Api::V1::UsersController < Api::BaseController
+  before_action :require_user!
+  def index; end
+end
+`],
+      ]);
+      const code = controllerMap.get('api/v1/users_controller.rb')!;
+      expect(detectRailsAuthWithInheritance(code, [], controllerMap)).toBe(true);
+    });
+
+    it('returns true when PARENT has auth (inheritance walking)', () => {
+      const controllerMap = new Map<string, string>([
+        // Child controller — NO auth declared
+        ['api/v1/users_controller.rb', `
+class Api::V1::UsersController < Api::BaseController
+  def index; end
+end
+`],
+        // Parent controller — HAS auth
+        ['api/base_controller.rb', `
+class Api::BaseController < ApplicationController
+  before_action :require_user!
+end
+`],
+      ]);
+      const code = controllerMap.get('api/v1/users_controller.rb')!;
+      expect(detectRailsAuthWithInheritance(code, [], controllerMap)).toBe(true);
+    });
+
+    it('walks multi-level chain (grandchild → child → parent with auth)', () => {
+      const controllerMap = new Map<string, string>([
+        // Grandchild — NO auth
+        ['api/v2/admin/accounts_controller.rb', `
+class Api::V2::Admin::AccountsController < Api::V1::Admin::AccountsController
+  def index; end
+end
+`],
+        // Child — NO auth
+        ['api/v1/admin/accounts_controller.rb', `
+class Api::V1::Admin::AccountsController < Api::BaseController
+  def index; end
+end
+`],
+        // Parent — HAS auth
+        ['api/base_controller.rb', `
+class Api::BaseController < ApplicationController
+  before_action :require_user!
+end
+`],
+      ]);
+      const code = controllerMap.get('api/v2/admin/accounts_controller.rb')!;
+      expect(detectRailsAuthWithInheritance(code, [], controllerMap)).toBe(true);
+    });
+
+    it('returns false when neither controller NOR any parent has auth', () => {
+      const controllerMap = new Map<string, string>([
+        ['api/v1/public_controller.rb', `
+class Api::V1::PublicController < Api::BaseController
+  def index; end
+end
+`],
+        ['api/base_controller.rb', `
+class Api::BaseController < ApplicationController
+  # No auth here
+  def index; end
+end
+`],
+      ]);
+      const code = controllerMap.get('api/v1/public_controller.rb')!;
+      expect(detectRailsAuthWithInheritance(code, [], controllerMap)).toBe(false);
+    });
+
+    it('returns false when parent file is not found', () => {
+      const controllerMap = new Map<string, string>([
+        ['api/v1/users_controller.rb', `
+class Api::V1::UsersController < Api::NonExistentController
+  def index; end
+end
+`],
+      ]);
+      const code = controllerMap.get('api/v1/users_controller.rb')!;
+      expect(detectRailsAuthWithInheritance(code, [], controllerMap)).toBe(false);
+    });
+
+    it('walks into ApplicationController (it can have auth)', () => {
+      const controllerMap = new Map<string, string>([
+        ['users_controller.rb', `
+class UsersController < ApplicationController
+  def index; end
+end
+`],
+        // ApplicationController itself IS in the map and HAS auth
+        ['application_controller.rb', `
+class ApplicationController < ActionController::Base
+  before_action :require_user!
+end
+`],
+      ]);
+      const code = controllerMap.get('users_controller.rb')!;
+      expect(detectRailsAuthWithInheritance(code, [], controllerMap)).toBe(true);
+    });
+
+    it('returns false when ApplicationController has no auth', () => {
+      const controllerMap = new Map<string, string>([
+        ['users_controller.rb', `
+class UsersController < ApplicationController
+  def index; end
+end
+`],
+        // ApplicationController exists but has NO auth
+        ['application_controller.rb', `
+class ApplicationController < ActionController::Base
+  # no auth here
+end
+`],
+      ]);
+      const code = controllerMap.get('users_controller.rb')!;
+      expect(detectRailsAuthWithInheritance(code, [], controllerMap)).toBe(false);
+    });
+
+    it('detects doorkeeper_authorize! in parent (Mastodon pattern)', () => {
+      const controllerMap = new Map<string, string>([
+        ['api/v1/statuses_controller.rb', `
+class Api::V1::StatusesController < Api::BaseController
+  def index; end
+end
+`],
+        ['api/base_controller.rb', `
+class Api::BaseController < ApplicationController
+  before_action -> { doorkeeper_authorize! :read }
+end
+`],
+      ]);
+      const code = controllerMap.get('api/v1/statuses_controller.rb')!;
+      expect(detectRailsAuthWithInheritance(code, [], controllerMap)).toBe(true);
+    });
+
+    it('detects require_authentication in parent (FASP pattern)', () => {
+      const controllerMap = new Map<string, string>([
+        ['api/fasp/debug/v0/callback/responses_controller.rb', `
+class Api::Fasp::Debug::V0::Callback::ResponsesController < Api::Fasp::BaseController
+  def create; end
+end
+`],
+        ['api/fasp/base_controller.rb', `
+class Api::Fasp::BaseController < ApplicationController
+  before_action :require_authentication
+end
+`],
+      ]);
+      const code = controllerMap.get('api/fasp/debug/v0/callback/responses_controller.rb')!;
+      expect(detectRailsAuthWithInheritance(code, [], controllerMap)).toBe(true);
+    });
+
+    it('prevents infinite loops via cycle detection', () => {
+      // Two controllers that (incorrectly) inherit from each other
+      const controllerMap = new Map<string, string>([
+        ['a_controller.rb', `
+class AController < BController
+  def index; end
+end
+`],
+        ['b_controller.rb', `
+class BController < AController
+  def index; end
+end
+`],
+      ]);
+      const code = controllerMap.get('a_controller.rb')!;
+      // Should not hang — cycle detection returns false
+      expect(detectRailsAuthWithInheritance(code, [], controllerMap)).toBe(false);
+    });
+
+    it('respects maxDepth limit', () => {
+      // Build a 15-deep chain — should stop before reaching the auth
+      const controllerMap = new Map<string, string>();
+      for (let i = 0; i < 14; i++) {
+        controllerMap.set(`level${i}_controller.rb`, `
+class Level${i}Controller < Level${i + 1}Controller
+  def index; end
+end
+`);
+      }
+      // Level 14 has auth — but default maxDepth is 10, so we won't reach it
+      controllerMap.set('level14_controller.rb', `
+class Level14Controller < ApplicationController
+  before_action :require_user!
+end
+`);
+      const code = controllerMap.get('level0_controller.rb')!;
+      expect(detectRailsAuthWithInheritance(code, [], controllerMap, new Set(), 10)).toBe(false);
+    });
+  });
+
+  describe('scanRails with inheritance (integration)', () => {
+    const tmpDirs: string[] = [];
+
+    afterEach(() => {
+      while (tmpDirs.length > 0) {
+        const dir = tmpDirs.pop()!;
+        try { rmSync(dir, { recursive: true, force: true }); } catch {}
+      }
+    });
+
+    it('detects inherited auth from Api::BaseController (Mastodon pattern)', async () => {
+      const dir = mkdtempSync(path.join(tmpdir(), 'shadowaudit-rails-inh-'));
+      tmpDirs.push(dir);
+
+      mkdirSync(path.join(dir, 'config'), { recursive: true });
+      mkdirSync(path.join(dir, 'app', 'controllers', 'api'), { recursive: true });
+      mkdirSync(path.join(dir, 'app', 'controllers', 'api', 'v1'), { recursive: true });
+
+      writeFileSync(path.join(dir, 'config', 'routes.rb'), `
+Rails.application.routes.draw do
+  namespace :api do
+    namespace :v1 do
+      resources :users, only: [:index]
+    end
+  end
+end
+`);
+
+      // Api::BaseController — HAS auth
+      writeFileSync(path.join(dir, 'app', 'controllers', 'api', 'base_controller.rb'), `
+class Api::BaseController < ApplicationController
+  before_action :require_user!
+end
+`);
+
+      // Api::V1::UsersController — NO auth (inherits from Api::BaseController)
+      writeFileSync(path.join(dir, 'app', 'controllers', 'api', 'v1', 'users_controller.rb'), `
+class Api::V1::UsersController < Api::BaseController
+  def index; end
+end
+`);
+
+      // ApplicationController — no auth (framework base)
+      writeFileSync(path.join(dir, 'app', 'controllers', 'application_controller.rb'), `
+class ApplicationController < ActionController::Base
+end
+`);
+
+      const routes = await scanRails(dir, [], DEFAULT_PATTERNS);
+
+      // The /api/v1/users route should have hasAuth=true (inherited from Api::BaseController)
+      const usersRoute = routes.find((r) => r.path === '/api/v1/users');
+      expect(usersRoute).toBeDefined();
+      expect(usersRoute!.hasAuth).toBe(true);
+    });
+
+    it('detects multi-level inheritance (grandchild → child → parent)', async () => {
+      const dir = mkdtempSync(path.join(tmpdir(), 'shadowaudit-rails-multi-'));
+      tmpDirs.push(dir);
+
+      mkdirSync(path.join(dir, 'config'), { recursive: true });
+      mkdirSync(path.join(dir, 'app', 'controllers', 'api', 'v2', 'admin'), { recursive: true });
+      mkdirSync(path.join(dir, 'app', 'controllers', 'api', 'v1', 'admin'), { recursive: true });
+
+      writeFileSync(path.join(dir, 'config', 'routes.rb'), `
+Rails.application.routes.draw do
+  namespace :api do
+    namespace :v2 do
+      namespace :admin do
+        resources :accounts, only: [:index]
+      end
+    end
+  end
+end
+`);
+
+      // Api::V2::Admin::AccountsController → Api::V1::Admin::AccountsController → Api::BaseController
+      writeFileSync(path.join(dir, 'app', 'controllers', 'api', 'base_controller.rb'), `
+class Api::BaseController < ApplicationController
+  before_action :require_user!
+end
+`);
+
+      writeFileSync(path.join(dir, 'app', 'controllers', 'api', 'v1', 'admin', 'accounts_controller.rb'), `
+class Api::V1::Admin::AccountsController < Api::BaseController
+  def index; end
+end
+`);
+
+      writeFileSync(path.join(dir, 'app', 'controllers', 'api', 'v2', 'admin', 'accounts_controller.rb'), `
+class Api::V2::Admin::AccountsController < Api::V1::Admin::AccountsController
+  def index; end
+end
+`);
+
+      writeFileSync(path.join(dir, 'app', 'controllers', 'application_controller.rb'), `
+class ApplicationController < ActionController::Base
+end
+`);
+
+      const routes = await scanRails(dir, [], DEFAULT_PATTERNS);
+
+      const accountsRoute = routes.find((r) => r.path === '/api/v2/admin/accounts');
+      expect(accountsRoute).toBeDefined();
+      expect(accountsRoute!.hasAuth).toBe(true);
+    });
   });
 });

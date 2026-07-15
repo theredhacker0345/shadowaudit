@@ -9,7 +9,7 @@ import {
   getResourcePathSegment,
   ResourceRoute,
 } from './rails-resource';
-import { detectRailsAuthInController, RAILS_AUTH_PATTERNS } from './rails-auth';
+import { detectRailsAuthInController, detectRailsAuthWithInheritance, RAILS_AUTH_PATTERNS } from './rails-auth';
 
 function glob(pattern: string, options: GlobOptions): Promise<string[]> {
   return new Promise((resolve, reject) => {
@@ -954,9 +954,9 @@ export async function scanRails(
   }
 
   // ─── Step 4: Find and read all controller files (for auth detection) ───
-  let controllerFiles: string[] = [];
+  let controllerFilesList: string[] = [];
   try {
-    controllerFiles = await glob('app/controllers/**/*.rb', {
+    controllerFilesList = await glob('app/controllers/**/*.rb', {
       cwd: absDir,
       absolute: true,
       dot: false,
@@ -965,13 +965,27 @@ export async function scanRails(
   } catch {
     // No controllers dir — auth detection will return all-false
   }
-  controllerFiles = controllerFiles.filter((f) => !shouldExcludeFile(f, ignore));
+  controllerFilesList = controllerFilesList.filter((f) => !shouldExcludeFile(f, ignore));
 
-  const controllerReadResults = await readFilesParallel(controllerFiles, concurrency);
+  const controllerReadResults = await readFilesParallel(controllerFilesList, concurrency);
 
-  // Build a map: controllerName (e.g. 'users') → hasAuth boolean
-  // We read each controller file and look for before_action :require_user!,
-  // before_action :authenticate_user!, etc.
+  // v0.8.0 post-release fix: Build a map of ALL controller file paths → content
+  // so detectRailsAuthWithInheritance can walk the parent chain.
+  // Key format: 'api/v1/users_controller.rb' (relative to app/controllers/)
+  const controllerFileContents = new Map<string, string>();
+  for (const { absPath, content } of controllerReadResults) {
+    if (content === null) continue;
+    const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
+    // Strip 'app/controllers/' prefix so the key matches rubyClassNameToFilePath() output
+    const controllerKey = relPath.replace(/^app\/controllers\//, '');
+    controllerFileContents.set(controllerKey, content);
+  }
+
+  // Build a map: controllerName (e.g. 'api/v1/users') → hasAuth boolean
+  // v0.8.0 post-release fix: Use detectRailsAuthWithInheritance to walk the
+  // parent chain (e.g. Api::V1::UsersController → Api::BaseController → ApplicationController)
+  // This fixes the false-negative where Mastodon's Api::BaseController has
+  // before_action :require_user! but subclasses don't repeat it.
   const controllerAuthMap = new Map<string, boolean>();
   for (const { absPath, content } of controllerReadResults) {
     if (content === null) continue;
@@ -981,7 +995,11 @@ export async function scanRails(
       .replace(/^app\/controllers\//, '')
       .replace(/\.rb$/, '')
       .replace(/_controller$/, '');
-    const hasAuth = detectRailsAuthInController(content, authPatterns);
+    const hasAuth = detectRailsAuthWithInheritance(
+      content,
+      authPatterns,
+      controllerFileContents,
+    );
     controllerAuthMap.set(controllerName, hasAuth);
   }
 

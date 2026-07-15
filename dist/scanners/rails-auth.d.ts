@@ -62,4 +62,66 @@ export declare const RAILS_PUBLIC_PATTERNS: readonly string[];
  * @param userAuthPatterns   Additional patterns from user config
  */
 export declare function detectRailsAuthInController(controllerContent: string, userAuthPatterns: string[]): boolean;
+/**
+ * Parses the parent class name from a Ruby controller file.
+ *
+ *   class Api::V1::UsersController < Api::BaseController
+ *     → 'Api::BaseController'
+ *
+ *   class UsersController < ApplicationController
+ *     → 'ApplicationController'
+ *
+ * Returns null if:
+ *   - No class declaration found
+ *   - No parent class (class with no `<`)
+ *   - Parent is a framework base class (ActionController::Base, ActionController::API)
+ *     — these are the chain terminators
+ */
+export declare function parseParentClassName(controllerContent: string): string | null;
+/**
+ * Converts a Ruby class name to a file path (relative to app/controllers/).
+ *
+ *   Api::BaseController          → 'api/base_controller.rb'
+ *   Api::V1::UsersController     → 'api/v1/users_controller.rb'
+ *   ApplicationController        → 'application_controller.rb'
+ *   Api::Fasp::BaseController    → 'api/fasp/base_controller.rb'
+ *
+ * Algorithm:
+ *   1. Split on `::` to get module path segments
+ *   2. The last segment is the class name — snake_case it
+ *   3. If it doesn't end with `_controller`, append `_controller.rb`; else append `.rb`
+ *   4. Join module segments + filename with `/`
+ */
+export declare function rubyClassNameToFilePath(className: string): string;
+/**
+ * Walks the controller inheritance chain and returns true if ANY ancestor
+ * (including the controller itself) declares auth that is NOT skipped by
+ * a `skip_before_action` in the child or any intermediate controller.
+ *
+ * This fixes the v0.8.0 false-negative where Mastodon's `Api::BaseController`
+ * has `before_action :require_user!` but subclasses don't — the scanner only
+ * checked each file individually and missed inherited auth.
+ *
+ * v0.8.0 post-release fix #2: Also respects `skip_before_action` in child
+ * controllers that cancel inherited `before_action` from parents. E.g.:
+ *   class HealthController < ApplicationController
+ *     skip_before_action :require_user!  # cancels parent's auth
+ *   end
+ *
+ * Algorithm:
+ *   1. Walk the chain from child → parent → grandparent → ...
+ *   2. Collect ALL "skip_before_action :X" declarations from ALL controllers
+ *      in the chain (child + intermediates)
+ *   3. For each controller, check if it has auth patterns
+ *   4. For each auth pattern found, check if it's skipped by ANY skip in the chain
+ *   5. If any auth pattern survives all skips, return true
+ *
+ * @param controllerContent   Source of the controller file being checked
+ * @param userAuthPatterns    User-configured auth patterns
+ * @param controllerFiles     Map of controller file path → file content (for parent lookup)
+ * @param visited             Set of file paths already visited (cycle detection)
+ * @param maxDepth            Safety limit (default 10) to prevent infinite loops
+ * @param collectedSkips      Accumulated skip patterns from child controllers (internal)
+ */
+export declare function detectRailsAuthWithInheritance(controllerContent: string, userAuthPatterns: string[], controllerFiles: Map<string, string>, visited?: Set<string>, maxDepth?: number, collectedSkips?: Set<string>): boolean;
 //# sourceMappingURL=rails-auth.d.ts.map
