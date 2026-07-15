@@ -40,7 +40,7 @@ Then review the generated spec, fill in response schemas, and use it for delta c
 Add to `.github/workflows/security.yml`:
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v0.7.1
+- uses: darkmaster0345/shadow-Audit@v0.8.0
   with:
     dir: './src'
     spec: './openapi.json'
@@ -119,6 +119,7 @@ Developers spin up quick test endpoints and forget to remove them. These **shado
 - **Django** ✅ (`path()`/`re_path()`/`url()` extraction, DRF router support, class-based views (ModelViewSet, APIView, generics), `include()` prefix reconciliation, cross-file auth via `views.py`)
 - **Flask** ✅ (`@app.route()` / `@bp.route()` decorator extraction, `methods=` multi-method (list + tuple syntax), `@login_required` auth detection)
 - **NestJS** ✅ (`@Controller()` + `@Get()` / `@Post()` decorator extraction, `@UseGuards()` auth detection, `@Public()` override, controller prefix + method path combination)
+- **Rails** ✅ (v0.8.0+ — `config/routes.rb` block-aware parser: `namespace`, `scope`, `resources`/`resource` macros, `member`/`collection` blocks, `devise_for`, `draw(:subfile)`, cross-file auth via `before_action` in controllers)
 
 ---
 
@@ -173,7 +174,7 @@ Options:
   --spec <path>       Path to OpenAPI/Swagger spec file
   --format <type>     Output format: table, json, sarif (default: "table")
   --fail-on <level>   Fail CI pipeline on: critical, high, info (default: "critical")
-  --framework <name>  Force framework: express, fastapi, django, flask, nestjs (default: "auto")
+  --framework <name>  Force framework: express, fastapi, django, flask, nestjs, rails (default: "auto")
   --generate-spec     Generate OpenAPI spec from scanned routes (no comparison)
   --diff              Show only new findings since last scan (requires --spec)
   --concurrency <n>   Parallel file scan concurrency (default: 8, max: 64)  [v0.7.0+]
@@ -303,7 +304,7 @@ Structured JSON for CI dashboards and log aggregators:
 {
   "scanMeta": {
     "tool": "shadowaudit",
-    "version": "0.7.1",
+    "version": "0.8.0",
     "timestamp": "2026-01-15T12:00:00.000Z",
     "stats": { "total": 7, "documented": 5, "undocumented": 2, "critical": 2, "high": 0, "info": 0 }
   },
@@ -341,7 +342,7 @@ Below is the actual terminal output from an end-to-end scan. The test project ha
 ```
 [INFO] No config file found, using defaults
 ╔════════════════════════════════╗
-║     shadowaudit v0.7.1        ║
+║     shadowaudit v0.8.0        ║
 ║     API Shadow Route Scanner   ║
 ╚════════════════════════════════╝
 [INFO] Directory : /tmp/auth-test
@@ -511,7 +512,7 @@ shadowaudit/
 │   ├── shadowaudit.yml       # CI: build + test + self-scan
 │   └── deploy-docs.yml       # Docs auto-deploy to GitHub Pages
 ├── action.yml                # GitHub Marketplace Action definition
-├── ROADMAP.md                # v0.7.1 → v1.0.0 roadmap
+├── ROADMAP.md                # v0.8.0 → v1.0.0 roadmap
 ├── CONTRIBUTING.md           # How to add framework scanners
 ├── package.json
 ├── tsconfig.json

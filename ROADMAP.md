@@ -1,9 +1,9 @@
 # shadowaudit Roadmap
 
-**Current version:** v0.7.1 (187 tests, 5 frameworks, NestJS scanner, --watch mode, parallel scanning, adversarial QA fixes)
-**Next planned:** v0.8.0
+**Current version:** v0.8.0 (335 tests, 6 frameworks, Rails scanner, NestJS, --watch mode, parallel scanning)
+**Next planned:** v0.9.0
 
-## What's shipped (v0.1.0 → v0.7.1)
+## What's shipped (v0.1.0 → v0.8.0)
 
 | Version | Key features |
 |---------|-------------|
@@ -17,8 +17,9 @@
 | v0.5.1 | Bug fixes: generate-spec stdout corruption, Flask tuple methods, FastAPI api_route auth leak, empty spec paths |
 | v0.6.0 | `--diff` mode (local cache, new/resolved findings), Django class-based views (ModelViewSet, APIView, DRF generics) |
 | v0.6.1 | Bug fixes: --diff without --spec exit code, Django FBV auth false positive with CBVs in same file |
-| v0.7.0 | NestJS scanner (5th framework), `--watch` mode (debounced re-scan), parallel file scanning (`--concurrency`) |
+| v0.7.0 | NestJS scanner (5th framework), `--watch` mode (debounced re-scan), parallel file scanning (`--concurrency`), NestJS sibling-route auth leak fix |
 | v0.7.1 | Adversarial QA bug fixes: NestJS sibling-route auth leak, `'Public'` pattern false positive, --watch+--generate-spec ordering, --watch process persistence |
+| v0.8.0 | **Rails scanner (6th framework)** — block-aware `config/routes.rb` parser: namespace, scope, resources/resource macros, member/collection blocks, devise_for, draw(:subfile), cross-file auth via before_action. Validated on Mastodon (743 routes, 198 auth). |
 
 ### All issues closed
 - ✅ #1 — Mount prefix reconciliation (Express, FastAPI, Django all working)
@@ -29,31 +30,40 @@
 
 ---
 
-## v0.7.1 — Shipped (adversarial QA bug fixes)
+## v0.8.0 — Shipped
+**Focus: Rails support — unlocks Mastodon, GitLab, Discourse, Redmine, Spree, and thousands of Rails apps.**
 
-Four bugs caught by the v0.7.0 adversarial QA gauntlet (41 end-to-end checks) — would have shipped broken without the QA pass:
-
-- ✅ **NestJS sibling-route auth leak** — `@UseGuards` from a sibling `@Post()` decorator leaked into the auth window of a `@Delete(':id')` route below it, causing false-positive `[auth]` tags. Fixed via sibling-route decorator stripping (same bug class as FastAPI v0.5.1 and Express v0.3.0).
-- ✅ **NestJS `'Public'` pattern false positive** — the bare `'Public'` entry in `HARDCODED_PATTERNS` matched class names like `PublicController`, `PublicAPI`, `PublicRoute`, triggering false-positive auth detection. Removed the bare pattern; `@Public()` (with required parens) is still detected via `PUBLIC_REGEX`.
-- ✅ **`--watch + --generate-spec` silent fallthrough** — the `--generate-spec` block exited 0 before the `--watch` rejection check ran, so the combo silently produced a spec instead of erroring out. Moved `--watch` validation BEFORE the `--generate-spec` block.
-- ✅ **`--watch` process exit on startup** — `fs.watch` was called with `persistent: false` AND the keepAlive interval was `.unref()`'d, so the process exited immediately after the first scan completed. Set `persistent: true` and removed the keepAlive interval.
-
-QA verification: 41/41 gauntlet checks pass, 187/187 unit tests pass.
-
----
-
-## v0.7.0 — Shipped
-**Focus: Enterprise Node.js reach (NestJS) + dev-time feedback (--watch) + performance (parallel scanning).**
-
-- ✅ NestJS scanner (@Controller(), @Get(), @Post() decorator patterns, @UseGuards auth, @Public() override)
-- ✅ `--watch` mode: re-scan on file save, debounced 300ms, Ctrl+C clean exit
-- ✅ Parallel file scanning (`--concurrency`, default 8, range 1-64)
-- ✅ Adversarial QA gauntlet (41 end-to-end checks)
-- ✅ Test count: 187 (target was 135+)
+- ✅ Rails route scanner (`src/scanners/rails.ts`) — block-aware parser with context stack
+- ✅ Resource expansion helper (`src/scanners/rails-resource.ts`) — REST macro expansion with only:/except:/path:/param: modifiers
+- ✅ Cross-file auth detection (`src/scanners/rails-auth.ts`) — before_action, skip_before_action, http_basic, protect_from_forgery
+- ✅ Auto-detect via Gemfile / Gemfile.lock
+- ✅ `draw(:symbol)` subfile loading (config/routes/*.rb)
+- ✅ Module path resolution (namespace + scope module: → controller file lookup)
+- ✅ 74 unit tests (28 resource expansion + 46 scanner + auth)
+- ✅ 35-check adversarial QA gauntlet — all passing
+- ✅ Real Mastodon integration test: 743 routes, 198 auth-detected
+- ✅ Test count: 335 (up from 187 in v0.7.1)
 
 ---
 
-## v0.8.0 — Differentiation (Zombie APIs + Koa + Auto-spec v1.5)
+## v0.9.0 — Hardening Pass
+**Priority: Stability before v1.0.0 — no new frameworks**
+
+### Features
+- Benchmark against 10+ real production codebases (Mastodon, GitLab, Discourse, Redmine already verified)
+- Full error message audit (every failure gives actionable guidance)
+- Dogfooding: run shadowaudit against shadowaudit's own codebase
+- Zero known false positives target across all tested codebases
+- Security policy + responsible disclosure page added to docs site
+- Rails: honor per-action `skip_before_action :only/:except`
+- Rails: controller inheritance chain walking (ApplicationController → BaseController)
+- Rails: concern/concerns expansion
+
+### Tests target: 400+
+
+---
+
+## v1.0.0 — General Availability
 **Priority: Unique features no free tool offers**
 
 ### Features

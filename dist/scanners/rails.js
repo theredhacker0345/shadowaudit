@@ -1,0 +1,849 @@
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.parseRoutesFromRuby = parseRoutesFromRuby;
+exports.scanRails = scanRails;
+const glob_1 = __importDefault(require("glob"));
+const path = __importStar(require("path"));
+const logger_1 = require("../utils/logger");
+const parallel_1 = require("./utils/parallel");
+const rails_resource_1 = require("./rails-resource");
+const rails_auth_1 = require("./rails-auth");
+function glob(pattern, options) {
+    return new Promise((resolve, reject) => {
+        (0, glob_1.default)(pattern, options, (err, matches) => {
+            if (err)
+                reject(err);
+            else
+                resolve(matches ?? []);
+        });
+    });
+}
+function makeRootContext() {
+    return {
+        pathPrefix: '',
+        modulePath: '',
+        currentResource: null,
+        memberMode: 'none',
+    };
+}
+function cloneContext(ctx) {
+    return {
+        pathPrefix: ctx.pathPrefix,
+        modulePath: ctx.modulePath,
+        currentResource: ctx.currentResource ? { ...ctx.currentResource } : null,
+        memberMode: ctx.memberMode,
+    };
+}
+// ─────────────────────────────────────────────────────────────────────
+// Path normalization
+// ─────────────────────────────────────────────────────────────────────
+/**
+ * Joins path segments, collapsing duplicate slashes, ensuring a leading slash,
+ * and stripping trailing slashes (unless the path is just '/').
+ */
+function joinPath(...segments) {
+    let joined = segments.join('/');
+    // Collapse multiple slashes
+    joined = joined.replace(/\/+/g, '/');
+    // Ensure leading slash
+    if (!joined.startsWith('/'))
+        joined = '/' + joined;
+    // Strip trailing slash unless root
+    if (joined.length > 1 && joined.endsWith('/')) {
+        joined = joined.slice(0, -1);
+    }
+    return joined;
+}
+/**
+ * Converts Rails `:param` syntax to OpenAPI `{param}` for spec comparison.
+ * Also handles Rails `(*any)` wildcard → {any}.
+ */
+function convertParamsToOpenAPI(railsPath) {
+    let p = railsPath;
+    // :param → {param}
+    p = p.replace(/:(\w+)/g, '{$1}');
+    // (*any) → {any} (Rails wildcard glob)
+    p = p.replace(/\(\*(\w+)\)/g, '{$1}');
+    // (*any) without name → {glob}
+    p = p.replace(/\(\*\)/g, '{glob}');
+    return p;
+}
+// ─────────────────────────────────────────────────────────────────────
+// Regex patterns for route declarations
+// ─────────────────────────────────────────────────────────────────────
+/** Match: get '/path', to: '...' OR get :symbol (member/collection action) */
+const GET_POST_PUT_DELETE_PATCH_REGEX = /^(get|post|put|delete|patch|head|options)\s+(?:(['"])([^'"]+)\2|:(\w+))(?:.*)$/;
+/** Match: match 'path', via: [:get, :post], to: '...' */
+const MATCH_VIA_REGEX = /^match\s+(['"])([^'"]+)\1\s*,\s*via:\s*(?::(\w+)|\[([^\]]*)\])/;
+/** Match: root to: 'controller#action' OR root 'controller#action' */
+const ROOT_REGEX = /^root\s+(?:to:\s*)?(['"])([^'"]+)\1/;
+/** Match: resources :name, only: ... / except: ... etc. */
+const RESOURCES_REGEX = /^resources\s+:(\w+)\s*(?:,\s*(.*))?$/;
+/** Match: resource :name (singular) */
+const RESOURCE_SINGULAR_REGEX = /^resource\s+:(\w+)\s*(?:,\s*(.*))?$/;
+/** Match: namespace :name do */
+const NAMESPACE_REGEX = /^namespace\s+:(\w+)\s*(?:,\s*(.*))?\s*do\s*$/;
+/** Match: scope path: '...', module: :name do */
+const SCOPE_REGEX = /^scope\s+(.*?)(?:\s+do\s*)?$/;
+/** Match: member do / collection do / member { ... } / collection { ... } */
+const MEMBER_REGEX = /^member\s*(do|\{)\s*$/;
+const COLLECTION_REGEX = /^collection\s*(do|\{)\s*$/;
+const MEMBER_INLINE_REGEX = /^member\s*\{([^}]+)\}/;
+const COLLECTION_INLINE_REGEX = /^collection\s*\{([^}]+)\}/;
+/** Match: constraints(...) do / constraints ... do */
+const CONSTRAINTS_REGEX = /^constraints\s*\(?.*?\)?\s*(?:do|\{)\s*$/;
+/** Match: devise_scope :user do */
+const DEVISE_SCOPE_REGEX = /^devise_scope\s+:(\w+)\s+do\s*$/;
+/** Match: with_options(...) do */
+const WITH_OPTIONS_REGEX = /^with_options\s+(.*?)(?:\s+do\s*)?$/;
+/** Match: mount Engine, at: '/path' OR mount Engine => '/path' */
+const MOUNT_REGEX = /^mount\s+([\w:]+(?:Engine)?(?:Web)?)\s*(?:,|=>)\s*(?:at:\s*)?['"]([^'"]+)['"]/;
+/** Match: draw(:symbol) — loads config/routes/symbol.rb */
+const DRAW_REGEX = /^draw\s*\(\s*:(\w+)\s*\)/;
+/** Match: devise_for :users, path: 'auth', ... */
+const DEVISE_FOR_REGEX = /^devise_for\s+:(\w+)\s*(?:,\s*(.*))?$/;
+/** Match: concern :name do / concerns :name */
+const CONCERN_DEF_REGEX = /^concern\s+:(\w+)\s+do\s*$/;
+const CONCERNS_USE_REGEX = /concerns:\s*(?::(\w+)|\[([^\]]*)\])/;
+/** Match: use_doorkeeper do */
+const USE_DOORKEEPER_REGEX = /^use_doorkeeper\b/;
+/** Match: redirect(...) target — used to mark routes as redirects */
+const REDIRECT_REGEX = /\bredirect(?:\s*\(|\s+)/;
+/** Match: end of block */
+const END_REGEX = /^\s*end\s*$/;
+/**
+ * Strip Ruby comments and trailing whitespace from a line.
+ * Preserves strings (so # inside a string is not treated as a comment).
+ */
+function stripComment(line) {
+    // Walk char by char, track string state
+    let result = '';
+    let inSingle = false;
+    let inDouble = false;
+    let prev = '';
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '#' && !inSingle && !inDouble) {
+            break; // rest is comment
+        }
+        if (ch === "'" && !inDouble && prev !== '\\')
+            inSingle = !inSingle;
+        if (ch === '"' && !inSingle && prev !== '\\')
+            inDouble = !inDouble;
+        result += ch;
+        prev = ch;
+    }
+    return result.trim();
+}
+/**
+ * Get the current context (top of stack).
+ */
+function currentCtx(state) {
+    return state.contextStack[state.contextStack.length - 1];
+}
+/**
+ * Compute the full URL path for a route given the current context stack.
+ *
+ * v0.8.0 ADVERSARIAL FIX: Each context's pathPrefix is the FULL accumulated
+ * prefix (not a delta), because cloneContext copies the parent's pathPrefix
+ * and joinPath appends to it. So we only need the TOP context's pathPrefix —
+ * walking the whole stack would double-count (e.g. /api + /api/v1 → /api/api/v1).
+ *
+ * Path components (from outer to inner):
+ *   1. Top context's accumulated pathPrefix (already includes all parents)
+ *   2. Current resource path segment (if inside resources block — already
+ *      included in pathPrefix when the resources `do` block opened)
+ *   3. :id prefix (if inside member block)
+ *   4. The route's own path
+ */
+function computeFullPath(state, routePath) {
+    const ctx = currentCtx(state);
+    const segments = [];
+    // Top context's pathPrefix already includes all parent prefixes
+    // (because namespace/scope clones the parent and appends its own segment).
+    if (ctx.pathPrefix)
+        segments.push(ctx.pathPrefix);
+    // If inside a resources block, the pathSegment is ALREADY in pathPrefix
+    // (we pushed it when the `do` block opened). So we do NOT add it again here.
+    // The only exception: member/collection routes inside the resources block —
+    // but those are handled by memberMode below.
+    // If inside a member block, prefix with /:id
+    if (ctx.memberMode === 'member' && ctx.currentResource) {
+        segments.push(ctx.currentResource.param);
+    }
+    // The route's own path (may be empty for resource actions like index)
+    if (routePath)
+        segments.push(routePath);
+    return joinPath(...segments);
+}
+/**
+ * Parses a single-line route declaration (get/post/match/etc.) and pushes
+ * the resulting ParsedRoute(s) onto state.routes.
+ */
+function parseRouteDeclaration(state, line, lineNum) {
+    // Try get/post/put/delete/patch/head/options
+    // Handles two forms:
+    //   get '/path', to: '...'   (quoted string — group 3)
+    //   get :action               (symbol — group 4, used in member/collection blocks)
+    const simpleMatch = line.match(GET_POST_PUT_DELETE_PATCH_REGEX);
+    if (simpleMatch) {
+        const method = simpleMatch[1].toUpperCase();
+        const routePath = simpleMatch[3] ?? simpleMatch[4] ?? '';
+        const isRedirect = REDIRECT_REGEX.test(line);
+        const rawControllerAction = extractControllerAction(line) || 'unknown#unknown';
+        // v0.8.0: Apply module path from current namespace/scope context
+        const controllerAction = applyModulePath(rawControllerAction, currentCtx(state).modulePath);
+        state.routes.push({
+            method,
+            path: convertParamsToOpenAPI(computeFullPath(state, routePath)),
+            controllerAction,
+            isRedirect,
+            line: lineNum,
+        });
+        return;
+    }
+    // Try match 'path', via: [:get, :post]
+    const matchMatch = line.match(MATCH_VIA_REGEX);
+    if (matchMatch) {
+        const routePath = matchMatch[2];
+        // via: :get  OR  via: [:get, :post]
+        const viaMethods = matchMatch[3]
+            ? [matchMatch[3].toUpperCase()]
+            : (matchMatch[4] || '')
+                .split(/[,\s]+/)
+                .map((s) => s.replace(/^:/, '').trim().toUpperCase())
+                .filter(Boolean);
+        const isRedirect = REDIRECT_REGEX.test(line);
+        const rawControllerAction = extractControllerAction(line) || 'unknown#unknown';
+        // v0.8.0: Apply module path from current namespace/scope context
+        const controllerAction = applyModulePath(rawControllerAction, currentCtx(state).modulePath);
+        const fullPath = convertParamsToOpenAPI(computeFullPath(state, routePath));
+        for (const method of viaMethods) {
+            state.routes.push({
+                method,
+                path: fullPath,
+                controllerAction,
+                isRedirect,
+                line: lineNum,
+            });
+        }
+        return;
+    }
+    // Try root to: 'controller#action'
+    const rootMatch = line.match(ROOT_REGEX);
+    if (rootMatch) {
+        state.routes.push({
+            method: 'GET',
+            path: '/',
+            controllerAction: rootMatch[2],
+            isRedirect: false,
+            line: lineNum,
+        });
+        return;
+    }
+    // Try mount Engine, at: '/path'
+    const mountMatch = line.match(MOUNT_REGEX);
+    if (mountMatch) {
+        // Engine mounts are middleware — mark as USE so comparator excludes them
+        state.routes.push({
+            method: 'USE',
+            path: mountMatch[2],
+            controllerAction: mountMatch[1],
+            isRedirect: false,
+            line: lineNum,
+        });
+        return;
+    }
+    // Try resources :name
+    const resourcesMatch = line.match(RESOURCES_REGEX);
+    if (resourcesMatch) {
+        expandResourceDeclaration(state, resourcesMatch[1], resourcesMatch[2] || '', false, lineNum);
+        return;
+    }
+    // Try resource :name (singular)
+    const resourceSingularMatch = line.match(RESOURCE_SINGULAR_REGEX);
+    if (resourceSingularMatch) {
+        expandResourceDeclaration(state, resourceSingularMatch[1], resourceSingularMatch[2] || '', true, lineNum);
+        return;
+    }
+    // Try member { get :action } / collection { post :action }
+    const memberInline = line.match(MEMBER_INLINE_REGEX);
+    if (memberInline) {
+        parseInlineBlock(state, memberInline[1], 'member', lineNum);
+        return;
+    }
+    const collectionInline = line.match(COLLECTION_INLINE_REGEX);
+    if (collectionInline) {
+        parseInlineBlock(state, collectionInline[1], 'collection', lineNum);
+        return;
+    }
+    // Try draw(:symbol) — loads config/routes/symbol.rb
+    const drawMatch = line.match(DRAW_REGEX);
+    if (drawMatch) {
+        loadDrawFile(state, drawMatch[1], lineNum);
+        return;
+    }
+    // Try devise_for :users
+    const deviseForMatch = line.match(DEVISE_FOR_REGEX);
+    if (deviseForMatch) {
+        expandDeviseFor(state, deviseForMatch[1], deviseForMatch[2] || '', lineNum);
+        return;
+    }
+    // If we get here, the line was inside a block but didn't match any known
+    // declaration. Skip silently — we'd rather miss a route than crash.
+}
+/**
+ * Extracts the controller#action from a Ruby route line.
+ * Handles: to: 'users#index', => 'users#index', controller: :users, action: :index
+ *
+ * v0.8.0: Does NOT apply module path — caller must do that via applyModulePath().
+ */
+function extractControllerAction(line) {
+    // to: 'controller#action'
+    const toMatch = line.match(/to:\s*['"]([^'"]+)['"]/);
+    if (toMatch)
+        return toMatch[1];
+    // 'controller#action' (bare, after =>)
+    const arrowMatch = line.match(/=>\s*['"]([^'"]+)['"]/);
+    if (arrowMatch)
+        return arrowMatch[1];
+    // action: :show (controller inferred from context)
+    const actionMatch = line.match(/action:\s*:(\w+)/);
+    if (actionMatch)
+        return `inferred#${actionMatch[1]}`;
+    return null;
+}
+/**
+ * v0.8.0: Applies the current module path to a controller#action string.
+ *
+ * In Rails, `namespace :api do get '/x', to: 'credentials#show' end` maps to
+ * `Api::CredentialsController`, NOT `CredentialsController`. So the controller
+ * name from `to:` must be prefixed with the current module path.
+ *
+ * If the controllerAction already contains a path (e.g. 'api/v1/users#index'),
+ * it's already qualified — don't double-prefix.
+ */
+function applyModulePath(controllerAction, modulePath) {
+    if (!modulePath)
+        return controllerAction;
+    if (controllerAction.includes('/')) {
+        // Already qualified — leave it alone
+        return controllerAction;
+    }
+    // controllerAction is like 'credentials#show' → 'api/v1/accounts/credentials#show'
+    const hashIdx = controllerAction.indexOf('#');
+    if (hashIdx === -1)
+        return controllerAction;
+    const controller = controllerAction.slice(0, hashIdx);
+    const action = controllerAction.slice(hashIdx + 1);
+    return `${modulePath}/${controller}#${action}`;
+}
+/**
+ * Expands a `resources :name` or `resource :name` declaration into REST routes.
+ *
+ * Two cases:
+ *   1. Line ends with `do` — opens a block for nested routes / member / collection
+ *   2. Line is standalone — just expand the REST routes and continue
+ */
+function expandResourceDeclaration(state, name, modifiers, isSingular, lineNum) {
+    const expanded = isSingular
+        ? (0, rails_resource_1.expandSingularResource)(name, modifiers)
+        : (0, rails_resource_1.expandPluralResource)(name, modifiers);
+    const pathSegment = (0, rails_resource_1.getResourcePathSegment)(expanded[0] || { method: '', pathSuffix: '', action: '' }, name);
+    // Parse param: modifier (default :id for plural, none for singular)
+    const paramMatch = modifiers.match(/param:\s*:(\w+)/);
+    const paramName = paramMatch ? `:${paramMatch[1]}` : ':id';
+    // Push the REST routes for this resource (at the current context level)
+    // v0.8.0 FIX: Use currentCtx's pathPrefix (already includes all parents)
+    // instead of walking the whole stack (which would double-count).
+    //
+    // v0.8.0 FIX #2: If we're inside a parent resources block (currentResource
+    // is set AND memberMode is 'none', meaning we're at the top of the block),
+    // the parent's :id must be part of the path. E.g.:
+    //   resources :accounts do          # /accounts
+    //     resources :statuses, only: [:show]  # /accounts/:id/statuses/:id
+    //   end
+    //
+    // v0.8.0 FIX #3: Build the full controller name from the module path.
+    // In Rails, `namespace :api do resources :users end` maps to
+    // `Api::UsersController` (file: app/controllers/api/users_controller.rb).
+    // The module path is accumulated from namespace + scope module: blocks
+    // (NOT from resources blocks — resources don't affect controller module).
+    const ctx = currentCtx(state);
+    let basePath = ctx.pathPrefix;
+    if (ctx.currentResource && ctx.memberMode === 'none') {
+        // We're inside a parent resources block — add the parent's :id
+        basePath = joinPath(basePath, ctx.currentResource.param);
+    }
+    const fullControllerName = ctx.modulePath
+        ? `${ctx.modulePath}/${name}`
+        : name;
+    for (const r of expanded) {
+        // For plural resources, the pathSuffix may contain :id — we need to
+        // apply the resource's path segment + suffix
+        const routePath = r.pathSuffix; // e.g. '', '/new', '/:id', '/:id/edit'
+        state.routes.push({
+            method: r.method,
+            path: convertParamsToOpenAPI(joinPath(basePath, pathSegment, routePath.replace(/:id\b/g, isSingular ? '' : paramName))),
+            controllerAction: `${fullControllerName}#${r.action}`,
+            isRedirect: false,
+            line: lineNum,
+        });
+    }
+    // If line ends with `do`, open a new context for nested routes
+    if (/\bdo\s*$/.test(modifiers) || /\bdo\s+/.test(modifiers)) {
+        const parentCtx = currentCtx(state);
+        const newCtx = cloneContext(parentCtx);
+        // v0.8.0 FIX: If we're inside a parent resources block, the parent's
+        // :id must be part of the path prefix for nested routes. E.g.:
+        //   resources :accounts, param: :username do      # /accounts
+        //     resources :statuses do                       # /accounts/:username/statuses
+        //       member do
+        //         get :activity                             # /accounts/:username/statuses/:id/activity
+        //       end
+        //     end
+        //   end
+        let prefixForNested = newCtx.pathPrefix;
+        if (parentCtx.currentResource && parentCtx.memberMode === 'none') {
+            prefixForNested = joinPath(prefixForNested, parentCtx.currentResource.param);
+        }
+        newCtx.pathPrefix = joinPath(prefixForNested, pathSegment);
+        newCtx.currentResource = {
+            name,
+            pathSegment,
+            isSingular,
+            param: paramName,
+        };
+        newCtx.memberMode = 'none';
+        state.contextStack.push(newCtx);
+    }
+}
+/**
+ * Parses an inline block like `member { get :preview }` or `collection { post :batch }`.
+ */
+function parseInlineBlock(state, blockContent, mode, lineNum) {
+    // Push a context with memberMode set
+    const newCtx = cloneContext(currentCtx(state));
+    newCtx.memberMode = mode;
+    state.contextStack.push(newCtx);
+    // Parse each statement in the block content
+    for (const stmt of blockContent.split(';')) {
+        const trimmed = stmt.trim();
+        if (!trimmed)
+            continue;
+        // For member/collection blocks, the route path is just the action name
+        // e.g. `get :preview` → GET /:id/preview
+        const actionMatch = trimmed.match(/^(get|post|put|delete|patch)\s+:(\w+)/);
+        if (actionMatch) {
+            const method = actionMatch[1].toUpperCase();
+            const action = actionMatch[2];
+            const ctx = currentCtx(state);
+            // v0.8.0 FIX: ctx.pathPrefix already includes the resource's pathSegment
+            // (pushed when the resources `do` block opened). So we just add :id (for
+            // member) and the action name.
+            const path = mode === 'member'
+                ? joinPath(ctx.pathPrefix, ctx.currentResource?.param || '', action)
+                : joinPath(ctx.pathPrefix, action);
+            state.routes.push({
+                method,
+                path: convertParamsToOpenAPI(path),
+                controllerAction: `${ctx.currentResource?.name || 'unknown'}#${action}`,
+                isRedirect: false,
+                line: lineNum,
+            });
+        }
+    }
+    // Pop the inline context (it's a one-liner)
+    state.contextStack.pop();
+}
+/**
+ * Loads a `draw(:symbol)` subfile (e.g. config/routes/api.rb) and parses it
+ * in the current context.
+ */
+function loadDrawFile(state, symbol, _lineNum) {
+    const subfilePath = path.join(state.baseDir, 'config', 'routes', `${symbol}.rb`);
+    if (!fileExistsSync(subfilePath)) {
+        logger_1.logger.warn(`draw(:${symbol}) — file not found: ${subfilePath}`);
+        return;
+    }
+    let content;
+    try {
+        content = readFile(subfilePath);
+    }
+    catch {
+        logger_1.logger.warn(`draw(:${symbol}) — could not read: ${subfilePath}`);
+        return;
+    }
+    // We can't use readFile sync — but we already read it. Parse the cached content.
+    // (This is called from the async parseRoutesFromRuby which has already read the file.)
+    // Actually we need to restructure — loadDrawFile should be async.
+    // For now, log and skip. The caller (scanRails) handles draw() at the file level.
+    logger_1.logger.info(`draw(:${symbol}) — subfile routes not yet supported (v0.8.0 limitation)`);
+}
+/**
+ * Synchronous file existence check (used by loadDrawFile).
+ */
+function fileExistsSync(p) {
+    try {
+        const fs = require('fs');
+        return fs.existsSync(p);
+    }
+    catch {
+        return false;
+    }
+}
+/**
+ * Synchronous file read (used by loadDrawFile).
+ */
+function readFile(p) {
+    try {
+        const fs = require('fs');
+        return fs.readFileSync(p, 'utf-8');
+    }
+    catch {
+        return null;
+    }
+}
+/**
+ * Expands `devise_for :users` into the standard Devise auth routes.
+ *
+ * Devise generates (with path: 'auth' override):
+ *   GET    /auth/sign_in            → sessions#new
+ *   POST   /auth/sign_in            → sessions#create
+ *   DELETE /auth/sign_out           → sessions#destroy
+ *   GET    /auth/sign_up            → registrations#new
+ *   POST   /auth/sign_up            → registrations#create
+ *   GET    /auth/password/new       → passwords#new
+ *   POST   /auth/password           → passwords#create
+ *   GET    /auth/password/edit      → passwords#edit
+ *   PATCH  /auth/password           → passwords#update
+ *   PUT    /auth/password           → passwords#update
+ *
+ * These are all auth routes (they ARE the auth endpoints), so they're
+ * marked hasAuth=true by the auth detection pass.
+ */
+function expandDeviseFor(state, resourceName, modifiers, lineNum) {
+    // path: modifier (default: resource name)
+    const pathMatch = modifiers.match(/path:\s*['":]([^,'"\s]+)/);
+    const pathSegment = pathMatch ? pathMatch[1] : resourceName;
+    // v0.8.0 FIX: Use currentCtx's pathPrefix (already includes all parents)
+    const basePath = joinPath(currentCtx(state).pathPrefix, pathSegment);
+    const deviseRoutes = [
+        { method: 'GET', path: '/sign_in', action: 'sessions#new' },
+        { method: 'POST', path: '/sign_in', action: 'sessions#create' },
+        { method: 'DELETE', path: '/sign_out', action: 'sessions#destroy' },
+        { method: 'GET', path: '/sign_up', action: 'registrations#new' },
+        { method: 'POST', path: '/sign_up', action: 'registrations#create' },
+        { method: 'DELETE', path: '', action: 'registrations#destroy' },
+        { method: 'GET', path: '/password/new', action: 'passwords#new' },
+        { method: 'POST', path: '/password', action: 'passwords#create' },
+        { method: 'GET', path: '/password/edit', action: 'passwords#edit' },
+        { method: 'PATCH', path: '/password', action: 'passwords#update' },
+        { method: 'PUT', path: '/password', action: 'passwords#update' },
+        { method: 'GET', path: '/cancel', action: 'registrations#cancel' },
+        { method: 'GET', path: '/edit', action: 'registrations#edit' },
+        { method: 'PATCH', path: '', action: 'registrations#update' },
+        { method: 'PUT', path: '', action: 'registrations#update' },
+    ];
+    for (const r of deviseRoutes) {
+        state.routes.push({
+            method: r.method,
+            path: convertParamsToOpenAPI(joinPath(basePath, r.path)),
+            controllerAction: r.action,
+            isRedirect: false,
+            line: lineNum,
+        });
+    }
+}
+// ─────────────────────────────────────────────────────────────────────
+// Main parser — processes lines, manages context stack
+// ─────────────────────────────────────────────────────────────────────
+/**
+ * Parse a Ruby routes.rb source string into ParsedRoute[].
+ *
+ * @param code        The full source of routes.rb (or a routes/*.rb subfile)
+ * @param filename    Relative path (for reporting)
+ * @param baseDir     Absolute path to the project root (for draw(:symbol) resolution)
+ */
+function parseRoutesFromRuby(code, filename, baseDir) {
+    const state = {
+        lines: code.split('\n'),
+        lineIdx: 0,
+        contextStack: [makeRootContext()],
+        routes: [],
+        concerns: new Map(),
+        filename,
+        baseDir,
+    };
+    while (state.lineIdx < state.lines.length) {
+        const rawLine = state.lines[state.lineIdx];
+        const line = stripComment(rawLine);
+        const lineNum = state.lineIdx + 1;
+        state.lineIdx++;
+        if (!line)
+            continue;
+        // ─── Block-opening constructs ─────────────────────────────────
+        // These push a new context onto the stack.
+        // namespace :name do
+        const nsMatch = line.match(NAMESPACE_REGEX);
+        if (nsMatch) {
+            const newCtx = cloneContext(currentCtx(state));
+            newCtx.pathPrefix = joinPath(newCtx.pathPrefix, nsMatch[1]);
+            // v0.8.0: namespace ALSO adds to the module path (Rails convention:
+            // namespace :api → Api:: module prefix on controllers)
+            newCtx.modulePath = newCtx.modulePath
+                ? `${newCtx.modulePath}/${nsMatch[1]}`
+                : nsMatch[1];
+            newCtx.currentResource = null;
+            newCtx.memberMode = 'none';
+            state.contextStack.push(newCtx);
+            continue;
+        }
+        // scope path: '...', module: :... do
+        const scopeMatch = line.match(SCOPE_REGEX);
+        if (scopeMatch && /\bdo\s*$/.test(line)) {
+            const newCtx = cloneContext(currentCtx(state));
+            const pathMatch = scopeMatch[1].match(/path:\s*['"]([^'"]+)['"]/);
+            const moduleMatch = scopeMatch[1].match(/module:\s*:(\w+)/);
+            if (pathMatch) {
+                newCtx.pathPrefix = joinPath(newCtx.pathPrefix, pathMatch[1]);
+            }
+            if (moduleMatch) {
+                // scope module: :name adds to module path but NOT to URL path
+                newCtx.modulePath = newCtx.modulePath
+                    ? `${newCtx.modulePath}/${moduleMatch[1]}`
+                    : moduleMatch[1];
+            }
+            newCtx.currentResource = null;
+            newCtx.memberMode = 'none';
+            state.contextStack.push(newCtx);
+            continue;
+        }
+        // constraints(...) do — transparent scope (doesn't change path)
+        if (CONSTRAINTS_REGEX.test(line)) {
+            state.contextStack.push(cloneContext(currentCtx(state)));
+            continue;
+        }
+        // devise_scope :user do — transparent scope
+        const deviseScopeMatch = line.match(DEVISE_SCOPE_REGEX);
+        if (deviseScopeMatch) {
+            state.contextStack.push(cloneContext(currentCtx(state)));
+            continue;
+        }
+        // with_options(...) do — transparent scope (options applied to inner routes
+        // would require deeper parsing; for v0.8.0 we treat as transparent)
+        if (WITH_OPTIONS_REGEX.test(line) && /\bdo\s*$/.test(line)) {
+            state.contextStack.push(cloneContext(currentCtx(state)));
+            continue;
+        }
+        // concern :name do — define a concern (reusable route block)
+        const concernDefMatch = line.match(CONCERN_DEF_REGEX);
+        if (concernDefMatch) {
+            // For v0.8.0 we treat concern definitions as transparent scopes —
+            // their inner routes are recorded but concerns: :name usage doesn't
+            // re-expand them. (Full concern expansion is a v0.9.0 goal.)
+            state.contextStack.push(cloneContext(currentCtx(state)));
+            continue;
+        }
+        // member do / collection do
+        if (MEMBER_REGEX.test(line) || COLLECTION_REGEX.test(line)) {
+            const newCtx = cloneContext(currentCtx(state));
+            newCtx.memberMode = MEMBER_REGEX.test(line) ? 'member' : 'collection';
+            state.contextStack.push(newCtx);
+            continue;
+        }
+        // use_doorkeeper do — transparent scope
+        if (USE_DOORKEEPER_REGEX.test(line)) {
+            state.contextStack.push(cloneContext(currentCtx(state)));
+            continue;
+        }
+        // ─── Block-closing ────────────────────────────────────────────
+        if (END_REGEX.test(line)) {
+            if (state.contextStack.length > 1) {
+                state.contextStack.pop();
+            }
+            continue;
+        }
+        // ─── Route declarations ───────────────────────────────────────
+        parseRouteDeclaration(state, line, lineNum);
+    }
+    return state.routes;
+}
+// ─────────────────────────────────────────────────────────────────────
+// Directory scanner
+// ─────────────────────────────────────────────────────────────────────
+function shouldExcludeFile(absPath, ignore) {
+    const segments = absPath.split(path.sep);
+    for (const ig of ignore) {
+        if (segments.includes(ig))
+            return true;
+    }
+    // Skip test directories
+    if (segments.includes('test') || segments.includes('tests'))
+        return true;
+    if (segments.includes('spec'))
+        return true; // RSpec
+    return false;
+}
+/**
+ * Scans a Rails project for route definitions.
+ *
+ * Looks for:
+ *   - config/routes.rb (main routes file)
+ *   - config/routes/(subfiles).rb (subfiles loaded via draw(:symbol))
+ *
+ * Then runs cross-file auth detection by reading app/controllers/<star>_controller.rb.
+ *
+ * @param dir            Project root directory
+ * @param ignore         Directories to ignore
+ * @param authPatterns   Additional auth patterns (user-configured)
+ * @param concurrency    Parallel file read concurrency (default 8)
+ */
+async function scanRails(dir, ignore, authPatterns, concurrency = parallel_1.DEFAULT_CONCURRENCY) {
+    const absDir = path.resolve(dir);
+    // ─── Step 1: Find and read all routes files ────────────────────
+    let routesFiles;
+    try {
+        routesFiles = await glob('config/routes*.rb', {
+            cwd: absDir,
+            absolute: true,
+            dot: false,
+            nodir: true,
+        });
+        // Also glob config/routes/*.rb (draw subfiles)
+        const subFiles = await glob('config/routes/**/*.rb', {
+            cwd: absDir,
+            absolute: true,
+            dot: false,
+            nodir: true,
+        });
+        routesFiles = [...new Set([...routesFiles, ...subFiles])];
+    }
+    catch {
+        logger_1.logger.warn(`Could not scan directory: ${absDir}`);
+        return [];
+    }
+    routesFiles = routesFiles.filter((f) => !shouldExcludeFile(f, ignore));
+    if (routesFiles.length === 0) {
+        logger_1.logger.warn(`No config/routes.rb found in ${absDir}`);
+        return [];
+    }
+    // ─── Step 2: Read all routes files in parallel ─────────────────
+    const readResults = await (0, parallel_1.readFilesParallel)(routesFiles, concurrency);
+    // ─── Step 3: Parse each routes file ────────────────────────────
+    const allParsedRoutes = [];
+    for (const { absPath, content } of readResults) {
+        if (content === null)
+            continue;
+        const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
+        const parsed = parseRoutesFromRuby(content, relPath, absDir);
+        for (const r of parsed) {
+            allParsedRoutes.push({ ...r, file: relPath });
+        }
+    }
+    // ─── Step 4: Find and read all controller files (for auth detection) ───
+    let controllerFiles = [];
+    try {
+        controllerFiles = await glob('app/controllers/**/*.rb', {
+            cwd: absDir,
+            absolute: true,
+            dot: false,
+            nodir: true,
+        });
+    }
+    catch {
+        // No controllers dir — auth detection will return all-false
+    }
+    controllerFiles = controllerFiles.filter((f) => !shouldExcludeFile(f, ignore));
+    const controllerReadResults = await (0, parallel_1.readFilesParallel)(controllerFiles, concurrency);
+    // Build a map: controllerName (e.g. 'users') → hasAuth boolean
+    // We read each controller file and look for before_action :require_user!,
+    // before_action :authenticate_user!, etc.
+    const controllerAuthMap = new Map();
+    for (const { absPath, content } of controllerReadResults) {
+        if (content === null)
+            continue;
+        const relPath = path.relative(absDir, absPath).replace(/\\/g, '/');
+        // Extract controller name from path: app/controllers/api/v1/users_controller.rb → 'api/v1/users'
+        const controllerName = relPath
+            .replace(/^app\/controllers\//, '')
+            .replace(/\.rb$/, '')
+            .replace(/_controller$/, '');
+        const hasAuth = (0, rails_auth_1.detectRailsAuthInController)(content, authPatterns);
+        controllerAuthMap.set(controllerName, hasAuth);
+    }
+    // ─── Step 5: Convert ParsedRoute[] to Route[] with auth info ───
+    const routes = allParsedRoutes
+        .filter((r) => !r.isRedirect) // Skip redirects — they're not real handlers
+        .filter((r) => r.method !== 'USE') // Skip engine mounts — comparator excludes them
+        .map((r) => {
+        // controllerAction is like 'users#index' or 'api/v1/users#show'
+        const controllerName = r.controllerAction.split('#')[0];
+        const hasAuth = controllerAuthMap.get(controllerName) ?? false;
+        return {
+            method: r.method,
+            path: r.path,
+            file: r.file,
+            line: r.line,
+            hasAuth,
+        };
+    });
+    // ─── Step 6: Dedup and sort (deterministic output) ─────────────
+    const deduped = dedupRoutes(routes);
+    deduped.sort((a, b) => {
+        if (a.file !== b.file)
+            return a.file < b.file ? -1 : 1;
+        return a.line - b.line;
+    });
+    return deduped;
+}
+function dedupRoutes(routes) {
+    const seen = new Set();
+    const result = [];
+    for (const r of routes) {
+        const key = `${r.method}|${r.path}|${r.file}`;
+        if (!seen.has(key)) {
+            seen.add(key);
+            result.push(r);
+        }
+    }
+    return result;
+}
+exports.default = scanRails;
+//# sourceMappingURL=rails.js.map

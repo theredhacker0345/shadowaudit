@@ -46,6 +46,7 @@ const fastapi_1 = require("./scanners/fastapi");
 const django_1 = require("./scanners/django");
 const flask_1 = require("./scanners/flask");
 const nestjs_1 = require("./scanners/nestjs");
+const rails_1 = require("./scanners/rails");
 const parallel_1 = require("./scanners/utils/parallel");
 const spec_1 = require("./parsers/spec");
 const comparator_1 = require("./comparator");
@@ -62,7 +63,7 @@ program
     .option('--spec <path>', 'Path to OpenAPI/Swagger spec file')
     .option('--format <type>', 'Output format: table, json, sarif')
     .option('--fail-on <level>', 'Fail CI pipeline on: critical, high, info')
-    .option('--framework <name>', 'Force framework: express, fastapi, django, flask, nestjs')
+    .option('--framework <name>', 'Force framework: express, fastapi, django, flask, nestjs, rails')
     .option('--generate-spec', 'Generate OpenAPI spec from scanned routes (no comparison)')
     .option('--diff', 'Show only new findings since last scan (requires persistent cache)')
     .option('--concurrency <n>', 'Parallel file scan concurrency (default: 8, max: 64)', '8')
@@ -72,16 +73,18 @@ program
  * manifest files. Returns null if no framework can be confidently detected.
  *
  * Detection order (first match wins):
- *   1. package.json exists              → 'express'
- *   2. requirements.txt contains fastapi → 'fastapi'
- *   3. requirements.txt contains django  → 'django'
- *   4. pyproject.toml contains fastapi    → 'fastapi'
- *   5. pyproject.toml contains django     → 'django'
- *   6. none of the above                  → null
+ *   1. package.json with @nestjs/core    → 'nestjs'
+ *   2. package.json with express          → 'express'
+ *   3. package.json (any other)           → 'express' (default for Node)
+ *   4. Gemfile with rails                 → 'rails'
+ *   5. Gemfile with sinatra               → null (not supported)
+ *   6. requirements.txt with fastapi      → 'fastapi'
+ *   7. requirements.txt with django       → 'django'
+ *   8. requirements.txt with flask        → 'flask'
+ *   9. pyproject.toml (same checks)       → fastapi/django/flask
+ *  10. none of the above                  → null
  *
- * The Express check is intentionally broad — if a package.json exists, we
- * assume Express because shadowaudit doesn't yet support Koa/Nest/etc.
- * Users with other Node frameworks can override with --framework.
+ * v0.8.0: Added Rails detection via Gemfile.
  */
 async function detectFramework(dir) {
     const pkgJsonPath = path.join(dir, 'package.json');
@@ -97,6 +100,32 @@ async function detectFramework(dir) {
         }
         catch {
             return 'express';
+        }
+    }
+    // v0.8.0: Rails detection via Gemfile
+    const gemfilePath = path.join(dir, 'Gemfile');
+    if (fs.existsSync(gemfilePath)) {
+        try {
+            const gemfile = fs.readFileSync(gemfilePath, 'utf-8').toLowerCase();
+            if (gemfile.includes("'rails'") || gemfile.includes('"rails"') || gemfile.includes('gem "rails') || gemfile.includes("gem 'rails")) {
+                return 'rails';
+            }
+        }
+        catch {
+            // ignore read errors
+        }
+    }
+    // Also check for Gemfile.lock (more reliable — always has the gem name in quotes)
+    const gemfileLockPath = path.join(dir, 'Gemfile.lock');
+    if (fs.existsSync(gemfileLockPath)) {
+        try {
+            const lock = fs.readFileSync(gemfileLockPath, 'utf-8');
+            if (/^rails\s+\(/m.test(lock) || /\brails\s+\(/.test(lock)) {
+                return 'rails';
+            }
+        }
+        catch {
+            // ignore
         }
     }
     const reqPath = path.join(dir, 'requirements.txt');
@@ -228,6 +257,10 @@ async function main() {
         if (fw === 'nestjs') {
             logger_1.logger.info('Running NestJS route scanner...');
             return (0, nestjs_1.scanNestJS)(config.dir, config.ignore, config.authPatterns, concurrency);
+        }
+        if (fw === 'rails') {
+            logger_1.logger.info('Running Rails route scanner...');
+            return (0, rails_1.scanRails)(config.dir, config.ignore, config.authPatterns, concurrency);
         }
         return [];
     }

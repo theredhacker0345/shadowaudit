@@ -63,6 +63,7 @@ const fastapi_1 = require("./scanners/fastapi");
 const django_1 = require("./scanners/django");
 const flask_1 = require("./scanners/flask");
 const nestjs_1 = require("./scanners/nestjs");
+const rails_1 = require("./scanners/rails");
 const spec_1 = require("./parsers/spec");
 const comparator_1 = require("./comparator");
 const index_1 = require("./formatters/index");
@@ -104,6 +105,31 @@ async function detectFramework(dir) {
         }
         catch {
             return 'express';
+        }
+    }
+    // v0.8.0: Rails detection via Gemfile / Gemfile.lock
+    const gemfilePath = path.join(dir, 'Gemfile');
+    if (fs.existsSync(gemfilePath)) {
+        try {
+            const gemfile = fs.readFileSync(gemfilePath, 'utf-8').toLowerCase();
+            if (gemfile.includes("'rails'") || gemfile.includes('"rails"') || gemfile.includes('gem "rails') || gemfile.includes("gem 'rails")) {
+                return 'rails';
+            }
+        }
+        catch {
+            // ignore
+        }
+    }
+    const gemfileLockPath = path.join(dir, 'Gemfile.lock');
+    if (fs.existsSync(gemfileLockPath)) {
+        try {
+            const lock = fs.readFileSync(gemfileLockPath, 'utf-8');
+            if (/^rails\s+\(/m.test(lock) || /\brails\s+\(/.test(lock)) {
+                return 'rails';
+            }
+        }
+        catch {
+            // ignore
         }
     }
     const reqPath = path.join(dir, 'requirements.txt');
@@ -239,6 +265,11 @@ async function runAction() {
         logger_1.logger.info('Running NestJS route scanner...');
         scannedRoutes = await (0, nestjs_1.scanNestJS)(config.dir, config.ignore, config.authPatterns);
         logger_1.logger.success(`Found ${scannedRoutes.length} NestJS routes in ${config.dir}`);
+    }
+    else if (framework === 'rails') {
+        logger_1.logger.info('Running Rails route scanner...');
+        scannedRoutes = await (0, rails_1.scanRails)(config.dir, config.ignore, config.authPatterns);
+        logger_1.logger.success(`Found ${scannedRoutes.length} Rails routes in ${config.dir}`);
     }
     // STEP 2 — Compare against spec (if provided)
     let result;

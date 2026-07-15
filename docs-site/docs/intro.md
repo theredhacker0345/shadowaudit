@@ -45,7 +45,7 @@ shadowaudit runs in your CI pipeline, on every PR, before merge.
 
 ## Key features
 
-- **5 frameworks** — Express.js, FastAPI, Django, Flask, NestJS (with auto-detection)
+- **6 frameworks** — Express.js, FastAPI, Django, Flask, NestJS, Rails (with auto-detection)
 - **`--diff` mode** — Show only NEW findings since last scan (perfect for PR workflows)
 - **`--watch` mode** — Re-scan automatically on file save (dev-time feedback, debounced 300ms)
 - **`--generate-spec`** — Don't have an OpenAPI spec? Generate one from your code
@@ -55,6 +55,7 @@ shadowaudit runs in your CI pipeline, on every PR, before merge.
 - **GitHub Action** — Published to GitHub Marketplace with PR comment bot
 - **Django class-based views** — ModelViewSet, APIView, DRF generics (v0.6.0+)
 - **NestJS scanner** — @Controller + @Get/@Post decorators, @UseGuards, @Public() override (v0.7.0+)
+- **Rails scanner** — config/routes.rb parser: namespace, scope, resources, member/collection, devise_for (v0.8.0+)
 
 ## Next steps
 

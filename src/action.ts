@@ -30,6 +30,7 @@ import { scanFastAPI } from './scanners/fastapi';
 import { scanDjango } from './scanners/django';
 import { scanFlask } from './scanners/flask';
 import { scanNestJS } from './scanners/nestjs';
+import { scanRails } from './scanners/rails';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
 import { runFormatter } from './formatters/index';
@@ -65,7 +66,7 @@ const DEFAULT_IGNORE: string[] = ['node_modules', 'dist', '.git', 'coverage'];
  */
 async function detectFramework(
   dir: string,
-): Promise<'express' | 'fastapi' | 'django' | 'flask' | 'nestjs' | null> {
+): Promise<'express' | 'fastapi' | 'django' | 'flask' | 'nestjs' | 'rails' | null> {
   const pkgJsonPath = path.join(dir, 'package.json');
   if (fs.existsSync(pkgJsonPath)) {
     try {
@@ -75,6 +76,30 @@ async function detectFramework(
       return 'express';
     } catch {
       return 'express';
+    }
+  }
+
+  // v0.8.0: Rails detection via Gemfile / Gemfile.lock
+  const gemfilePath = path.join(dir, 'Gemfile');
+  if (fs.existsSync(gemfilePath)) {
+    try {
+      const gemfile = fs.readFileSync(gemfilePath, 'utf-8').toLowerCase();
+      if (gemfile.includes("'rails'") || gemfile.includes('"rails"') || gemfile.includes('gem "rails') || gemfile.includes("gem 'rails")) {
+        return 'rails';
+      }
+    } catch {
+      // ignore
+    }
+  }
+  const gemfileLockPath = path.join(dir, 'Gemfile.lock');
+  if (fs.existsSync(gemfileLockPath)) {
+    try {
+      const lock = fs.readFileSync(gemfileLockPath, 'utf-8');
+      if (/^rails\s+\(/m.test(lock) || /\brails\s+\(/.test(lock)) {
+        return 'rails';
+      }
+    } catch {
+      // ignore
     }
   }
 
@@ -238,6 +263,16 @@ async function runAction(): Promise<void> {
     );
     logger.success(
       `Found ${scannedRoutes.length} NestJS routes in ${config.dir}`,
+    );
+  } else if (framework === 'rails') {
+    logger.info('Running Rails route scanner...');
+    scannedRoutes = await scanRails(
+      config.dir!,
+      config.ignore!,
+      config.authPatterns!,
+    );
+    logger.success(
+      `Found ${scannedRoutes.length} Rails routes in ${config.dir}`,
     );
   }
 
