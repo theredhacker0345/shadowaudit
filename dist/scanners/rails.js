@@ -226,8 +226,27 @@ function parseRouteDeclaration(state, line, lineNum) {
         const method = simpleMatch[1].toUpperCase();
         const routePath = simpleMatch[3] ?? simpleMatch[4] ?? '';
         const isRedirect = REDIRECT_REGEX.test(line);
-        const rawControllerAction = extractControllerAction(line) || 'unknown#unknown';
-        // v0.8.0: Apply module path from current namespace/scope context
+        let rawControllerAction = extractControllerAction(line);
+        // v0.8.0 post-release fix: If no explicit to: mapping AND we're inside a
+        // resources block, infer the controller from the current resource context.
+        // E.g. `post :read` inside `resources :annual_reports do member do ... end`
+        // → controllerAction = 'api/v1/annual_reports#read'
+        if (!rawControllerAction) {
+            const ctx = currentCtx(state);
+            if (ctx.currentResource) {
+                const fullControllerName = ctx.modulePath
+                    ? `${ctx.modulePath}/${ctx.currentResource.name}`
+                    : ctx.currentResource.name;
+                // routePath is the action name (e.g. 'read', 'generate', 'state')
+                // when it's a symbol form (group 4 match)
+                const actionName = simpleMatch[4] || routePath.replace(/^\//, '');
+                rawControllerAction = `${fullControllerName}#${actionName}`;
+            }
+            else {
+                rawControllerAction = 'unknown#unknown';
+            }
+        }
+        // Apply module path from current namespace/scope context
         const controllerAction = applyModulePath(rawControllerAction, currentCtx(state).modulePath);
         state.routes.push({
             method,
@@ -411,9 +430,17 @@ function expandResourceDeclaration(state, name, modifiers, isSingular, lineNum) 
         // We're inside a parent resources block — add the parent's :id
         basePath = joinPath(basePath, ctx.currentResource.param);
     }
-    const fullControllerName = ctx.modulePath
-        ? `${ctx.modulePath}/${name}`
+    // v0.8.0 post-release fix: Rails singular `resource :preview` maps to
+    // `PreviewsController` (PLURAL), not `PreviewController`. This is a Rails
+    // convention — singular resources use plural controller names.
+    // Simple pluralization: append 's' if name doesn't already end in 's'.
+    // (Doesn't handle 'y' → 'ies' or irregular plurals — v0.9.0 goal.)
+    const controllerName = isSingular && !name.endsWith('s')
+        ? `${name}s`
         : name;
+    const fullControllerName = ctx.modulePath
+        ? `${ctx.modulePath}/${controllerName}`
+        : controllerName;
     for (const r of expanded) {
         // For plural resources, the pathSuffix may contain :id — we need to
         // apply the resource's path segment + suffix
