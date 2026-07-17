@@ -189,7 +189,7 @@ shadowaudit --dir ./src --spec ./openapi.json --framework nestjs
 ## CI integration
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v0.8.0
+- uses: darkmaster0345/shadow-Audit@v0.8.1
   with:
     dir: './src'
     spec: './openapi.json'

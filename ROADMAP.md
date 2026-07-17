@@ -1,9 +1,9 @@
 # shadowaudit Roadmap
 
-**Current version:** v0.8.0 (335 tests, 6 frameworks, Rails scanner, NestJS, --watch mode, parallel scanning)
+**Current version:** v0.8.1 (289 tests, 6 frameworks, Rails scanner with inheritance walking, NestJS, --watch mode, parallel scanning)
 **Next planned:** v0.9.0
 
-## What's shipped (v0.1.0 → v0.8.0)
+## What's shipped (v0.1.0 → v0.8.1)
 
 | Version | Key features |
 |---------|-------------|
@@ -20,6 +20,7 @@
 | v0.7.0 | NestJS scanner (5th framework), `--watch` mode (debounced re-scan), parallel file scanning (`--concurrency`), NestJS sibling-route auth leak fix |
 | v0.7.1 | Adversarial QA bug fixes: NestJS sibling-route auth leak, `'Public'` pattern false positive, --watch+--generate-spec ordering, --watch process persistence |
 | v0.8.0 | **Rails scanner (6th framework)** — block-aware `config/routes.rb` parser: namespace, scope, resources/resource macros, member/collection blocks, devise_for, draw(:subfile), cross-file auth via before_action. Validated on Mastodon (743 routes, 198 auth). |
+| v0.8.1 | **Rails auth detection overhaul** — controller inheritance chain walking (Api::BaseController → ApplicationController), broader auth patterns (doorkeeper_authorize!, require_authentication, require_authenticated_user), controllerAction inference for member/collection blocks, singular resource pluralization. Mastodon false positives cut 48% (505→264). |
 
 ### All issues closed
 - ✅ #1 — Mount prefix reconciliation (Express, FastAPI, Django all working)
@@ -27,6 +28,32 @@
 - ✅ #3 — Django framework support
 - ✅ #4 — False positive rate on auth detection
 - ✅ #5 — Configuration documentation
+
+---
+
+## v0.8.1 — Shipped
+**Focus: Rails auth detection accuracy — fixes found during Mastodon shadow route audit.**
+
+After shipping v0.8.0, I ran the scanner against Mastodon's codebase vs the community OpenAPI spec. Found 505 "CRITICAL" (no auth) findings — but manual tracing showed most were false positives because the scanner didn't walk controller inheritance chains. v0.8.1 fixes this:
+
+- ✅ **Controller inheritance chain walking** — `Api::V2::Admin::AccountsController` → `Api::V1::Admin::AccountsController` → `Api::BaseController` → `ApplicationController`. Auth declared in ANY ancestor now applies to the child.
+- ✅ **Broader auth patterns** — added `doorkeeper_authorize!` (OAuth), `require_authentication` (FASP/custom), `require_authenticated_user` (Mastodon's Api::BaseController), `require_authenticated_account`, `ensure_authenticated`.
+- ✅ **controllerAction inference for member/collection blocks** — `post :read` inside `resources :annual_reports do member do ... end` now correctly maps to `api/v1/annual_reports#read` (was `unknown#unknown`).
+- ✅ **Singular resource pluralization** — `resource :preview` now maps to `PreviewsController` (Rails convention — singular resources use plural controllers).
+- ✅ **skip_before_action respect across inheritance** — child's `skip_before_action :require_user!` cancels parent's `before_action :require_user!`.
+- ✅ **Cycle detection + maxDepth limit** — prevents infinite loops on circular inheritance.
+- ✅ 28 new unit tests (parseParentClassName, rubyClassNameToFilePath, detectRailsAuthWithInheritance, integration).
+
+### Mastodon scan improvement
+
+| Metric | v0.8.0 | v0.8.1 | Change |
+|---|---|---|---|
+| CRITICAL (no auth) | 505 | 264 | **↓ 48%** |
+| HIGH (has auth) | 96 | 337 | **↑ 241** |
+
+All 5 manually-traced suspects now correctly show `auth: true`.
+
+### Test count: 289 (up from 261)
 
 ---
 
