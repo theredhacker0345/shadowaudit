@@ -475,3 +475,182 @@ html {
     font-size: 64px;
   }
 }
+
+/* ─── v0.9.0: New animations + UI improvements ─── */
+
+/* Hero badge — pulse glow */
+.heroBadge {
+  display: inline-block;
+  background: linear-gradient(135deg, #1E293B, #334155);
+  border: 1px solid #38BDF8;
+  border-radius: 20px;
+  padding: 8px 20px;
+  font-size: 13px;
+  color: #38BDF8;
+  font-weight: 600;
+  margin-bottom: 24px;
+  animation: badgePulse 3s ease-in-out infinite;
+}
+
+@keyframes badgePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.3); }
+  50% { box-shadow: 0 0 20px 4px rgba(56, 189, 248, 0.15); }
+}
+
+/* Hero title — fade in up */
+.heroTitle {
+  animation: fadeInUp 0.8s ease-out;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Hero subtitle — fade in up with delay */
+.heroSubtitle {
+  animation: fadeInUp 0.8s ease-out 0.15s both;
+}
+
+/* Hero buttons — fade in up with delay */
+.heroButtons {
+  animation: fadeInUp 0.8s ease-out 0.3s both;
+}
+
+/* Problem cards — staggered fade in */
+.problemCard {
+  animation: fadeInUp 0.6s ease-out both;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.problemCard:nth-child(1) { animation-delay: 0.1s; }
+.problemCard:nth-child(2) { animation-delay: 0.2s; }
+.problemCard:nth-child(3) { animation-delay: 0.3s; }
+
+.problemCard:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(220, 38, 38, 0.15);
+  border-color: rgba(220, 38, 38, 0.3) !important;
+}
+
+/* Feature cards — staggered fade in + hover lift */
+.featureCard {
+  animation: fadeInUp 0.6s ease-out both;
+  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.featureCard:nth-child(1) { animation-delay: 0.1s; }
+.featureCard:nth-child(2) { animation-delay: 0.15s; }
+.featureCard:nth-child(3) { animation-delay: 0.2s; }
+.featureCard:nth-child(4) { animation-delay: 0.25s; }
+.featureCard:nth-child(5) { animation-delay: 0.3s; }
+.featureCard:nth-child(6) { animation-delay: 0.35s; }
+
+.featureCard:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.3) !important;
+}
+
+/* Big number — count-up animation */
+.realWorldBigNumber {
+  font-variant-numeric: tabular-nums;
+  transition: color 0.3s ease;
+}
+
+/* Terminal block — subtle glow on load */
+.terminalBlock {
+  animation: terminalGlow 1s ease-out 0.5s both;
+}
+
+@keyframes terminalGlow {
+  from {
+    opacity: 0;
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+  }
+  to {
+    opacity: 1;
+    box-shadow: 0 0 60px -10px rgba(56, 189, 248, 0.15);
+  }
+}
+
+/* Install code — copy hover effect */
+.installCode {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+.installCode:hover {
+  transform: scale(1.02);
+  box-shadow: 0 8px 30px rgba(56, 189, 248, 0.15);
+}
+
+/* Install steps — staggered fade */
+.installStep {
+  animation: fadeInUp 0.5s ease-out both;
+}
+
+.installStep:nth-child(1) { animation-delay: 0.1s; }
+.installStep:nth-child(2) { animation-delay: 0.2s; }
+.installStep:nth-child(3) { animation-delay: 0.3s; }
+
+/* Framework badges — hover glow */
+.installSection span[style*="border-radius: 20px"] {
+  transition: all 0.3s ease !important;
+}
+
+.installSection span[style*="border-radius: 20px"]:hover {
+  transform: translateY(-2px) !important;
+  border-color: #38BDF8 !important;
+  color: #F8FAFC !important;
+  box-shadow: 0 4px 20px rgba(56, 189, 248, 0.2);
+}
+
+/* Real world section — fade in on scroll */
+.realWorldSection {
+  animation: fadeInUp 0.8s ease-out both;
+  animation-delay: 0.2s;
+}
+
+/* Buttons — shine effect on hover */
+.heroButtonPrimary {
+  position: relative;
+  overflow: hidden;
+}
+
+.heroButtonPrimary::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);
+  transition: left 0.5s ease;
+}
+
+.heroButtonPrimary:hover::after {
+  left: 100%;
+}
+
+/* Terminal cursor — blink */
+.terminalCursor {
+  display: inline-block;
+  width: 8px;
+  height: 16px;
+  background: #4ADE80;
+  margin-left: 4px;
+  vertical-align: text-bottom;
+  animation: cursorBlink 1s step-end infinite;
+}
+
+@keyframes cursorBlink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}

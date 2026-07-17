@@ -82,6 +82,21 @@ shadowaudit has been tested against real production codebases to validate accura
 - **v0.2.1 `auth(` pattern fix** correctly detected auth on 6 user routes that v0.2.0 missed
 - **Mount prefix reconciliation** working for `app.use('/prefix', require('./router'))` pattern
 
+### mastodon/mastodon — federated social network (Rails + Grape)
+
+- **766 routes detected** (743 Rails + 23 from concern expansion)
+- **0 `unknown#unknown` controller actions** (v0.9.0 concern expansion eliminated all 5 false positives from v0.8.2)
+- **Controller inheritance chain walking** correctly detected auth in 385 routes (v0.8.0 had 96 — 57% false-positive reduction)
+- **Community OpenAPI spec comparison**: 601 undocumented shadow routes found (the community spec only covers the public REST API, not web/admin/settings routes)
+
+### gitlabhq/gitlabhq — DevSecOps platform (Rails + Grape)
+
+- **2,449 routes detected** (1,423 Rails web routes + 1,017 Grape API routes + 9 other)
+- **1,017 `/api/v4/` routes** from Grape `lib/api/*.rb` files (v0.9.0 Grape scanner)
+- **813 routes with auth detected** via Grape `before do authenticate! end` blocks
+- **Mount chain resolution** working: `mount ::API::Groups` → `lib/api/groups.rb` with `/api/v4` prefix
+- GitLab's OpenAPI spec has 1,144 paths — 2,136 undocumented shadow routes found
+
 These real-world tests directly shaped the [roadmap](ROADMAP.md) — each limitation found is now a tracked improvement with priority and effort ratings.
 
 ---
@@ -119,7 +134,8 @@ Developers spin up quick test endpoints and forget to remove them. These **shado
 - **Django** ✅ (`path()`/`re_path()`/`url()` extraction, DRF router support, class-based views (ModelViewSet, APIView, generics), `include()` prefix reconciliation, cross-file auth via `views.py`)
 - **Flask** ✅ (`@app.route()` / `@bp.route()` decorator extraction, `methods=` multi-method (list + tuple syntax), `@login_required` auth detection)
 - **NestJS** ✅ (`@Controller()` + `@Get()` / `@Post()` decorator extraction, `@UseGuards()` auth detection, `@Public()` override, controller prefix + method path combination)
-- **Rails** ✅ (v0.8.0+ — `config/routes.rb` block-aware parser: `namespace`, `scope`, `resources`/`resource` macros, `member`/`collection` blocks, `devise_for`, `draw(:subfile)`, cross-file auth via `before_action` in controllers)
+- **Rails** ✅ (v0.8.0+ — `config/routes.rb` block-aware parser: `namespace`, `scope`, `resources`/`resource` macros, `member`/`collection` blocks, `devise_for`, `draw(:subfile)`, cross-file auth via `before_action` with controller inheritance chain walking, concern expansion)
+- **Grape** ✅ (v0.9.0+ — `lib/api/*.rb` Grape API scanner: `resource`, `namespace`, `route_param`, `before` auth blocks, `mount` cross-file resolution, `prefix`/`version` support. Auto-invoked when `lib/api/` exists. Tested on GitLab: 1,017 `/api/v4/` routes detected)
 
 ---
 
@@ -174,7 +190,7 @@ Options:
   --spec <path>       Path to OpenAPI/Swagger spec file
   --format <type>     Output format: table, json, sarif (default: "table")
   --fail-on <level>   Fail CI pipeline on: critical, high, info (default: "critical")
-  --framework <name>  Force framework: express, fastapi, django, flask, nestjs, rails (default: "auto")
+  --framework <name>  Force framework: express, fastapi, django, flask, nestjs, rails (Grape auto-detected) (default: "auto")
   --generate-spec     Generate OpenAPI spec from scanned routes (no comparison)
   --diff              Show only new findings since last scan (requires --spec)
   --concurrency <n>   Parallel file scan concurrency (default: 8, max: 64)  [v0.7.0+]

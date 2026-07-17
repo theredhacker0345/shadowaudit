@@ -1,9 +1,9 @@
 # shadowaudit Roadmap
 
-**Current version:** v0.8.2 (289 tests, 6 frameworks, Rails scanner with inheritance walking + with_options + controller: modifier + pluralization, NestJS, --watch mode, parallel scanning)
-**Next planned:** v0.9.0
+**Current version:** v0.9.0 (338 tests, 7 frameworks [Express, FastAPI, Django, Flask, NestJS, Rails, Grape], Grape API scanner, Rails concern expansion, controller inheritance walking, --watch mode, parallel scanning)
+**Next planned:** v1.0.0
 
-## What's shipped (v0.1.0 → v0.8.2)
+## What's shipped (v0.1.0 → v0.9.0)
 
 | Version | Key features |
 |---------|-------------|
@@ -22,6 +22,7 @@
 | v0.8.0 | **Rails scanner (6th framework)** — block-aware `config/routes.rb` parser: namespace, scope, resources/resource macros, member/collection blocks, devise_for, draw(:subfile), cross-file auth via before_action. Validated on Mastodon (743 routes, 198 auth). |
 | v0.8.1 | **Rails auth detection overhaul** — controller inheritance chain walking (Api::BaseController → ApplicationController), broader auth patterns (doorkeeper_authorize!, require_authentication, require_authenticated_user), controllerAction inference for member/collection blocks, singular resource pluralization. Mastodon false positives cut 48% (505→264). |
 | v0.8.2 | **Rails routing precision fixes** — `with_options to:` mapping support, `controller:` modifier (symbol + string form), improved pluralization (history→histories, policy→policies, church→churches). Mastodon false positives cut to 216 (57% total reduction from v0.8.0). |
+| v0.9.0 | **Grape API scanner (7th framework) + Rails concern expansion** — Grape: `lib/api/*.rb` parser (resource, namespace, route_param, before auth, mount cross-file resolution, prefix/version). GitLab: 1,017 `/api/v4/` routes detected. Concerns: `concern :approvable do ... end` + `concerns: :name` expansion (symbol, array, percent-i). Mastodon: 0 `unknown#unknown` remaining. |
 
 ### All issues closed
 - ✅ #1 — Mount prefix reconciliation (Express, FastAPI, Django all working)
@@ -69,24 +70,69 @@ After v0.8.1's auth detection overhaul, I manually traced every remaining "CRITI
 
 ---
 
-## v0.9.0 — Hardening Pass
-**Priority: Stability before v1.0.0 — no new frameworks**
+## v0.9.0 — Shipped
+**Focus: Grape API scanner (7th framework) + Rails concern expansion. Unlocks GitLab's 1,017 API routes. Eliminates last Mastodon false positives.**
 
-### Features
-- Benchmark against 10+ real production codebases (Mastodon, GitLab, Discourse, Redmine already verified)
-- Full error message audit (every failure gives actionable guidance)
-- Dogfooding: run shadowaudit against shadowaudit's own codebase
-- Zero known false positives target across all tested codebases
-- Security policy + responsible disclosure page added to docs site
-- Rails: honor per-action `skip_before_action :only/:except`
-- Rails: controller inheritance chain walking (ApplicationController → BaseController)
-- Rails: concern/concerns expansion
+### Feature 1: Grape API Scanner (`src/scanners/grape.ts`)
 
-### Tests target: 400+
+- ✅ Block-aware parser for `lib/api/*.rb` Grape DSL files
+- ✅ `resource`, `namespace`, `segment`, `group`, `route_param` block tracking
+- ✅ `get`/`post`/`put`/`patch`/`delete`/`head`/`options` route declarations
+- ✅ `before do authenticate! end` + `before { authenticate! }` auth detection (multiline + inline)
+- ✅ `mount ::API::Groups` cross-file resolution with cycle detection
+- ✅ `prefix :api` + `version 'v4', using: :path` → `/api/v4/` base path
+- ✅ Skip blocks: `helpers`, `params`, `desc`, `route_setting` with do/end balance tracking
+- ✅ Auto-invoked when `lib/api/` directory exists (no new `--framework` flag)
+- ✅ Route handler `do...end` blocks skipped (do/end balance tracking prevents context stack corruption)
+- ✅ 37 unit tests + real GitLab integration test (1,017 `/api/v4/` routes)
+
+### Feature 2: Rails Concern Expansion
+
+- ✅ `concern :approvable do member do post :approve end end` → captured as template
+- ✅ `resources :tags, concerns: :approvable` → expands to `POST /tags/{id}/approve`
+- ✅ `with_options concerns: :approvable do resources :tags end` → also works
+- ✅ Symbol (`:name`), array (`[:a, :b]`), and percent-i (`%i[a b]`) forms
+- ✅ Fresh context for concern definitions (relative paths, not absolute)
+- ✅ 12 unit tests including real Mastodon `:approvable` concern pattern
+- ✅ **Mastodon: 0 `unknown#unknown` routes remaining** (was 5 in v0.8.2)
+
+### Real-world validation
+
+| Codebase | v0.8.2 routes | v0.9.0 routes | Change |
+|---|---|---|---|
+| Mastodon | 743 | **766** | +23 (concern expansion) |
+| GitLab | 1,423 | **2,449** | +1,026 (Grape scanner) |
+
+| Metric | v0.8.2 | v0.9.0 | Change |
+|---|---|---|---|
+| Mastodon `unknown#unknown` | 5 | **0** | Eliminated |
+| GitLab `/api/v4/` routes | 0 | **1,017** | Unlocked |
+
+### Test count: 338 (up from 289; +37 Grape +12 concerns)
 
 ---
 
 ## v1.0.0 — General Availability
+**Priority: Production readiness + market differentiation**
+
+### Features
+- Reverse mode (`--reverse`) — find dead spec entries (paths in spec not in code)
+- CI mode (`--format markdown`) — PR-ready markdown table for PR comments
+- Spec coverage scoring — count description/parameters/responses in spec
+- Confidence scoring for auth detection (high/medium/low)
+- Pluggable scanner architecture (community scanners)
+- Benchmark against 10+ real production codebases
+- Full error message audit
+- Dogfooding: run shadowaudit against shadowaudit's own codebase
+- Security policy + responsible disclosure page
+
+### Monetization
+- **Free (MIT):** All current features, 7 frameworks, CLI + GitHub Action
+- **Pro ($19/mo):** Spec coverage scoring, reverse mode, priority support
+- **Team ($99/mo):** CI mode with PR comments, team dashboard, Slack integration
+- **Enterprise ($299/mo):** Custom scanners, SSO, audit trail, on-premise
+
+### Tests target: 400+
 **Priority: Unique features no free tool offers**
 
 ### Features

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
@@ -6,19 +6,58 @@ import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 export default function Home(): React.JSX.Element {
   const { siteConfig } = useDocusaurusContext();
 
+  // Animated counter for the big number
+  const [count, setCount] = useState(0);
+  const [visible, setVisible] = useState(false);
+  const counterRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting && !visible) {
+          setVisible(true);
+        }
+      },
+      { threshold: 0.3 }
+    );
+    if (counterRef.current) observer.observe(counterRef.current);
+    return () => { if (counterRef.current) observer.unobserve(counterRef.current); };
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const target = 2449;
+    const duration = 1500;
+    const steps = 60;
+    const increment = target / steps;
+    let current = 0;
+    const timer = setInterval(() => {
+      current += increment;
+      if (current >= target) {
+        setCount(target);
+        clearInterval(timer);
+      } else {
+        setCount(Math.floor(current));
+      }
+    }, duration / steps);
+    return () => clearInterval(timer);
+  }, [visible]);
+
   return (
     <Layout
       title={siteConfig.title}
-      description="Static API security scanner — find undocumented API routes before they reach production."
+      description="Static API security scanner — find undocumented API routes before they reach production. 7 frameworks, 338 tests, MIT licensed."
     >
       <div style={{ backgroundColor: '#0F172A' }}>
         {/* HERO SECTION */}
         <div className="heroSection">
+          <div className="heroBadge">v0.9.0 — Now with Grape API scanner + Rails concern expansion</div>
           <h1 className="heroTitle">
-            Find shadow API routes before they reach production.
+            Find shadow API routes<br />before they reach production.
           </h1>
           <p className="heroSubtitle">
-            shadowaudit scans your source code statically — no agents, no traffic mirrors, no $70K contracts.
+            shadowaudit scans your source code statically — no agents, no traffic mirrors, no $70K contracts.<br />
+            <strong style={{ color: '#38BDF8' }}>7 frameworks</strong> · <strong style={{ color: '#38BDF8' }}>338 tests</strong> · <strong style={{ color: '#38BDF8' }}>MIT licensed</strong>
           </p>
           <div className="heroButtons">
             <Link className="heroButtonPrimary" to="/docs/intro">
@@ -28,7 +67,7 @@ export default function Home(): React.JSX.Element {
               className="heroButtonSecondary"
               to="https://github.com/darkmaster0345/shadow-Audit"
             >
-              View on GitHub
+              ★ Star on GitHub
             </Link>
           </div>
 
@@ -56,7 +95,7 @@ export default function Home(): React.JSX.Element {
 <span style={{ color: '#4ADE80' }}>$ npm install -g shadowaudit</span>{'\n'}
 <span style={{ color: '#4ADE80' }}>$ shadowaudit --spec openapi.json --dir ./src</span>{'\n'}
 {'\n'}
-<span style={{ color: '#F8FAFC' }}>  shadowaudit v0.7.0 — Shadow API Scanner</span>{'\n'}
+<span style={{ color: '#F8FAFC' }}>  shadowaudit v0.9.0 — Shadow API Scanner</span>{'\n'}
 <span style={{ color: '#F8FAFC' }}>  ─────────────────────────────────────────</span>{'\n'}
 <span style={{ color: '#F8FAFC' }}>  Route              Severity    Auth</span>{'\n'}
 <span style={{ color: '#F8FAFC' }}>  ─────────────────────────────────────────</span>{'\n'}
@@ -99,11 +138,11 @@ export default function Home(): React.JSX.Element {
           <h2 className="featuresHeader">Built for CI/CD-native security</h2>
           <div className="featuresGrid">
             <div className="featureCard">
-              <h3 className="featureTitle">Static AST Analysis</h3>
-              <p className="featureBody">Parses your code with Babel/Python AST. No runtime required.</p>
+              <h3 className="featureTitle">7 Frameworks Supported</h3>
+              <p className="featureBody">Express, FastAPI, Django, Flask, NestJS, Rails, Grape. Auto-detected from your project.</p>
             </div>
             <div className="featureCard">
-              <h3 className="featureTitle">OpenAPI Delta</h3>
+              <h3 className="featureTitle">OpenAPI Delta Comparison</h3>
               <p className="featureBody">Compares code routes to your spec. Flags anything undocumented.</p>
             </div>
             <div className="featureCard">
@@ -111,37 +150,60 @@ export default function Home(): React.JSX.Element {
               <p className="featureBody">Detects missing auth middleware. Fails CI on CRITICAL findings.</p>
             </div>
             <div className="featureCard">
-              <h3 className="featureTitle">SARIF Output</h3>
-              <p className="featureBody">Native GitHub Security tab integration via SARIF 2.1.0.</p>
-            </div>
-            <div className="featureCard">
-              <h3 className="featureTitle">PR Comment Bot</h3>
-              <p className="featureBody">Posts a findings table directly on your pull request.</p>
+              <h3 className="featureTitle">SARIF + GitHub Action</h3>
+              <p className="featureBody">Native GitHub Security tab integration + PR comment bot.</p>
             </div>
             <div className="featureCard">
               <h3 className="featureTitle">--diff + --watch + Auto-spec</h3>
-              <p className="featureBody">PR-only diff, dev-time watch mode, generate specs from code. 6 frameworks.</p>
+              <p className="featureBody">PR-only diff, dev-time watch mode, generate specs from code.</p>
+            </div>
+            <div className="featureCard">
+              <h3 className="featureTitle">Controller Inheritance Walking</h3>
+              <p className="featureBody">Rails: walks Api::BaseController → ApplicationController chain for auth detection.</p>
             </div>
           </div>
         </div>
 
-        {/* REAL WORLD SECTION — big number */}
+        {/* REAL WORLD SECTION — animated counter */}
         <div className="realWorldSection">
           <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-            <span className="realWorldBigNumber">269</span>
-            <div className="realWorldLabel">Shadow Routes Found in Ghost CMS</div>
+            <span className="realWorldBigNumber" ref={counterRef}>{count.toLocaleString()}</span>
+            <div className="realWorldLabel">Routes Detected in GitLab (Rails + Grape)</div>
           </div>
           <p className="realWorldText">
-            88% false positive reduction after AST-based auth detection. 6 frameworks (Express, FastAPI, Django, Flask, NestJS, Rails), --diff mode for PRs, --watch mode for dev-time feedback, parallel scanning, Django class-based views, auto-spec generation. Production-tested on Ghost CMS, FastAPI, Express, and Flask.
+            <strong style={{ color: '#38BDF8' }}>2,449 routes</strong> detected in GitLab (1,423 Rails + 1,017 Grape API).
+            <strong style={{ color: '#38BDF8' }}> 766 routes</strong> in Mastodon with <strong style={{ color: '#4ADE80' }}>0 false positives</strong>.
+            7 frameworks (Express, FastAPI, Django, Flask, NestJS, Rails, Grape), --diff mode for PRs, --watch mode for dev-time feedback, parallel scanning, controller inheritance walking, concern expansion, auto-spec generation.
           </p>
-          <Link className="realWorldLink" to="/blog/ghost-cms-scan">
-            Read the full writeup →
-          </Link>
+          <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Link className="realWorldLink" to="/blog/v090-grape-scanner-gitlab-mastodon-audit">
+              Read the v0.9.0 audit →
+            </Link>
+            <Link className="realWorldLink" to="/blog/ghost-cms-scan">
+              Ghost CMS writeup →
+            </Link>
+          </div>
         </div>
 
-        {/* INSTALL SECTION */}
+        {/* FRAMEWORK BADGES */}
         <div className="installSection">
-          <h2 className="installTitle">One command. No configuration required.</h2>
+          <h2 className="installTitle">7 frameworks. 3 languages. 1 tool.</h2>
+          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap', marginBottom: '40px' }}>
+            {['Express.js', 'FastAPI', 'Django', 'Flask', 'NestJS', 'Rails', 'Grape'].map((fw) => (
+              <span key={fw} style={{
+                background: '#1E293B',
+                border: '1px solid #334155',
+                borderRadius: '20px',
+                padding: '8px 20px',
+                fontSize: '14px',
+                color: '#94A3B8',
+                fontWeight: 600,
+                transition: 'all 0.3s ease',
+              }}>
+                {fw}
+              </span>
+            ))}
+          </div>
           <div className="installCode">npm install -g shadowaudit</div>
           <div className="installSteps">
             <div className="installStep">

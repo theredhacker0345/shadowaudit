@@ -45,12 +45,15 @@ shadowaudit runs in your CI pipeline, on every PR, before merge.
 
 ## Key features
 
-- **6 frameworks** — Express.js, FastAPI, Django, Flask, NestJS, Rails (with auto-detection)
+- **7 frameworks** — Express.js, FastAPI, Django, Flask, NestJS, Rails, Grape (with auto-detection)
 - **`--diff` mode** — Show only NEW findings since last scan (perfect for PR workflows)
 - **`--watch` mode** — Re-scan automatically on file save (dev-time feedback, debounced 300ms)
 - **`--generate-spec`** — Don't have an OpenAPI spec? Generate one from your code
 - **`--concurrency`** — Parallel file scanning (default 8, 3-5× faster on large codebases)
 - **Auth detection** — AST-based detection of auth middleware (CRITICAL vs HIGH severity)
+- **Controller inheritance walking** — Rails: walks Api::BaseController → ApplicationController chain
+- **Grape API scanner** — Parses `lib/api/*.rb` files (GitLab's 1,017 `/api/v4/` routes detected)
+- **Concern expansion** — Rails `concern :approvable do ... end` + `concerns: :name` fully expanded
 - **SARIF 2.1.0** — Native GitHub Security tab integration
 - **GitHub Action** — Published to GitHub Marketplace with PR comment bot
 - **Django class-based views** — ModelViewSet, APIView, DRF generics (v0.6.0+)
