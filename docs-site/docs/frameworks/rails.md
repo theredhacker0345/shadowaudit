@@ -250,7 +250,7 @@ The Rails scanner has been tested against the **Mastodon** codebase (50k stars, 
 ## CI integration
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v0.8.2
+- uses: darkmaster0345/shadow-Audit@v0.9.0
   with:
     dir: '.'
     spec: './openapi.json'
