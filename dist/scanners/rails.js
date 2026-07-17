@@ -60,6 +60,7 @@ function makeRootContext() {
         modulePath: '',
         currentResource: null,
         memberMode: 'none',
+        pendingTo: null,
     };
 }
 function cloneContext(ctx) {
@@ -68,6 +69,7 @@ function cloneContext(ctx) {
         modulePath: ctx.modulePath,
         currentResource: ctx.currentResource ? { ...ctx.currentResource } : null,
         memberMode: ctx.memberMode,
+        pendingTo: ctx.pendingTo,
     };
 }
 // ─────────────────────────────────────────────────────────────────────
@@ -227,6 +229,10 @@ function parseRouteDeclaration(state, line, lineNum) {
         const routePath = simpleMatch[3] ?? simpleMatch[4] ?? '';
         const isRedirect = REDIRECT_REGEX.test(line);
         let rawControllerAction = extractControllerAction(line);
+        // v0.8.1: If no explicit to: mapping, fall back to pendingTo from with_options
+        if (!rawControllerAction && currentCtx(state).pendingTo) {
+            rawControllerAction = currentCtx(state).pendingTo;
+        }
         // v0.8.0 post-release fix: If no explicit to: mapping AND we're inside a
         // resources block, infer the controller from the current resource context.
         // E.g. `post :read` inside `resources :annual_reports do member do ... end`
@@ -433,11 +439,33 @@ function expandResourceDeclaration(state, name, modifiers, isSingular, lineNum) 
     // v0.8.0 post-release fix: Rails singular `resource :preview` maps to
     // `PreviewsController` (PLURAL), not `PreviewController`. This is a Rails
     // convention — singular resources use plural controller names.
-    // Simple pluralization: append 's' if name doesn't already end in 's'.
-    // (Doesn't handle 'y' → 'ies' or irregular plurals — v0.9.0 goal.)
-    const controllerName = isSingular && !name.endsWith('s')
-        ? `${name}s`
-        : name;
+    //
+    // v0.8.1: Improved pluralization to handle:
+    //   - regular:  preview → previews (append 's')
+    //   - y-ending: history → histories (y → ies)
+    //   - already plural: status → status (no change, already ends in 's')
+    //   - ch/sh-ending: church → churches (append 'es')
+    // Doesn't handle irregular plurals (person → people, child → children).
+    //
+    // v0.8.1: Also check for explicit `controller: :name` modifier which
+    // overrides the default controller name. E.g.:
+    //   resources :reblogged_by, controller: :reblogged_by_accounts, only: :index
+    // → controller = 'reblogged_by_accounts' (not 'reblogged_by')
+    const controllerOverrideMatch = modifiers.match(/controller:\s*:(\w+)/);
+    function pluralize(name) {
+        if (name.endsWith('s'))
+            return name; // already plural
+        if (name.endsWith('y') && !name.endsWith('ay') && !name.endsWith('ey') && !name.endsWith('iy') && !name.endsWith('oy') && !name.endsWith('uy')) {
+            return name.slice(0, -1) + 'ies'; // history → histories, policy → policies
+        }
+        if (name.endsWith('ch') || name.endsWith('sh') || name.endsWith('x') || name.endsWith('ss')) {
+            return name + 'es'; // church → churches, box → boxes
+        }
+        return name + 's';
+    }
+    const controllerName = controllerOverrideMatch
+        ? controllerOverrideMatch[1]
+        : (isSingular ? pluralize(name) : name);
     const fullControllerName = ctx.modulePath
         ? `${ctx.modulePath}/${controllerName}`
         : controllerName;
@@ -693,10 +721,17 @@ function parseRoutesFromRuby(code, filename, baseDir) {
             state.contextStack.push(cloneContext(currentCtx(state)));
             continue;
         }
-        // with_options(...) do — transparent scope (options applied to inner routes
-        // would require deeper parsing; for v0.8.0 we treat as transparent)
-        if (WITH_OPTIONS_REGEX.test(line) && /\bdo\s*$/.test(line)) {
-            state.contextStack.push(cloneContext(currentCtx(state)));
+        // with_options(...) do — captures to: option for inner routes
+        const withOptionsMatch = line.match(WITH_OPTIONS_REGEX);
+        if (withOptionsMatch && /\bdo\s*$/.test(line)) {
+            const newCtx = cloneContext(currentCtx(state));
+            // v0.8.1: Extract to: 'controller#action' from with_options arguments
+            // and apply it to inner routes that don't have their own to: mapping.
+            const toMatch = withOptionsMatch[1].match(/to:\s*['"]([^'"]+)['"]/);
+            if (toMatch) {
+                newCtx.pendingTo = toMatch[1];
+            }
+            state.contextStack.push(newCtx);
             continue;
         }
         // concern :name do — define a concern (reusable route block)
