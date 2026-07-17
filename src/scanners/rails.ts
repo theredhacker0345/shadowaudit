@@ -577,11 +577,14 @@ function expandResourceDeclaration(
   //   - ch/sh-ending: church → churches (append 'es')
   // Doesn't handle irregular plurals (person → people, child → children).
   //
-  // v0.8.1: Also check for explicit `controller: :name` modifier which
-  // overrides the default controller name. E.g.:
-  //   resources :reblogged_by, controller: :reblogged_by_accounts, only: :index
-  // → controller = 'reblogged_by_accounts' (not 'reblogged_by')
-  const controllerOverrideMatch = modifiers.match(/controller:\s*:(\w+)/);
+  // v0.8.1: Also check for explicit `controller:` modifier which overrides
+  // the default controller name. Supports both symbol and string forms:
+  //   resources :reblogged_by, controller: :reblogged_by_accounts  (symbol)
+  //   resource :action, controller: 'account_actions'              (string)
+  const controllerOverrideMatch = modifiers.match(/controller:\s*(?::(\w+)|['"](\w+)['"])/);
+  const controllerOverride = controllerOverrideMatch
+    ? (controllerOverrideMatch[1] || controllerOverrideMatch[2])
+    : null;
   function pluralize(name: string): string {
     if (name.endsWith('s')) return name; // already plural
     if (name.endsWith('y') && !name.endsWith('ay') && !name.endsWith('ey') && !name.endsWith('iy') && !name.endsWith('oy') && !name.endsWith('uy')) {
@@ -592,8 +595,8 @@ function expandResourceDeclaration(
     }
     return name + 's';
   }
-  const controllerName = controllerOverrideMatch
-    ? controllerOverrideMatch[1]
+  const controllerName = controllerOverride
+    ? controllerOverride
     : (isSingular ? pluralize(name) : name);
 
   const fullControllerName = ctx.modulePath
