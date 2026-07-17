@@ -40,7 +40,7 @@ Then review the generated spec, fill in response schemas, and use it for delta c
 Add to `.github/workflows/security.yml`:
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v0.8.1
+- uses: darkmaster0345/shadow-Audit@v0.8.2
   with:
     dir: './src'
     spec: './openapi.json'
@@ -304,7 +304,7 @@ Structured JSON for CI dashboards and log aggregators:
 {
   "scanMeta": {
     "tool": "shadowaudit",
-    "version": "0.8.1",
+    "version": "0.8.2",
     "timestamp": "2026-01-15T12:00:00.000Z",
     "stats": { "total": 7, "documented": 5, "undocumented": 2, "critical": 2, "high": 0, "info": 0 }
   },
@@ -342,7 +342,7 @@ Below is the actual terminal output from an end-to-end scan. The test project ha
 ```
 [INFO] No config file found, using defaults
 ╔════════════════════════════════╗
-║     shadowaudit v0.8.1        ║
+║     shadowaudit v0.8.2        ║
 ║     API Shadow Route Scanner   ║
 ╚════════════════════════════════╝
 [INFO] Directory : /tmp/auth-test

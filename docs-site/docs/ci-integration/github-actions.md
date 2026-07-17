@@ -31,7 +31,7 @@ jobs:
           node-version: '20'
 
       - name: Run shadowaudit
-        uses: darkmaster0345/shadow-Audit@v0.8.1
+        uses: darkmaster0345/shadow-Audit@v0.8.2
         with:
           dir: './src'
           spec: './openapi.json'
@@ -89,7 +89,7 @@ For native GitHub Security tab integration, use `format: sarif`:
 
 ```yaml
 - name: Run shadowaudit (SARIF)
-  uses: darkmaster0345/shadow-Audit@v0.8.1
+  uses: darkmaster0345/shadow-Audit@v0.8.2
   with:
     dir: './src'
     spec: './openapi.json'

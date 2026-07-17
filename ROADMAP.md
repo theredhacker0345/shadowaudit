@@ -1,9 +1,9 @@
 # shadowaudit Roadmap
 
-**Current version:** v0.8.1 (289 tests, 6 frameworks, Rails scanner with inheritance walking, NestJS, --watch mode, parallel scanning)
+**Current version:** v0.8.2 (289 tests, 6 frameworks, Rails scanner with inheritance walking + with_options + controller: modifier + pluralization, NestJS, --watch mode, parallel scanning)
 **Next planned:** v0.9.0
 
-## What's shipped (v0.1.0 → v0.8.1)
+## What's shipped (v0.1.0 → v0.8.2)
 
 | Version | Key features |
 |---------|-------------|
@@ -21,6 +21,7 @@
 | v0.7.1 | Adversarial QA bug fixes: NestJS sibling-route auth leak, `'Public'` pattern false positive, --watch+--generate-spec ordering, --watch process persistence |
 | v0.8.0 | **Rails scanner (6th framework)** — block-aware `config/routes.rb` parser: namespace, scope, resources/resource macros, member/collection blocks, devise_for, draw(:subfile), cross-file auth via before_action. Validated on Mastodon (743 routes, 198 auth). |
 | v0.8.1 | **Rails auth detection overhaul** — controller inheritance chain walking (Api::BaseController → ApplicationController), broader auth patterns (doorkeeper_authorize!, require_authentication, require_authenticated_user), controllerAction inference for member/collection blocks, singular resource pluralization. Mastodon false positives cut 48% (505→264). |
+| v0.8.2 | **Rails routing precision fixes** — `with_options to:` mapping support, `controller:` modifier (symbol + string form), improved pluralization (history→histories, policy→policies, church→churches). Mastodon false positives cut to 216 (57% total reduction from v0.8.0). |
 
 ### All issues closed
 - ✅ #1 — Mount prefix reconciliation (Express, FastAPI, Django all working)
@@ -31,29 +32,24 @@
 
 ---
 
-## v0.8.1 — Shipped
-**Focus: Rails auth detection accuracy — fixes found during Mastodon shadow route audit.**
+## v0.8.2 — Shipped
+**Focus: Rails routing precision — fixes found during deep Mastodon triage.**
 
-After shipping v0.8.0, I ran the scanner against Mastodon's codebase vs the community OpenAPI spec. Found 505 "CRITICAL" (no auth) findings — but manual tracing showed most were false positives because the scanner didn't walk controller inheritance chains. v0.8.1 fixes this:
+After v0.8.1's auth detection overhaul, I manually traced every remaining "CRITICAL" finding on Mastodon. Found 4 more scanner gaps that were causing false negatives on auth detection:
 
-- ✅ **Controller inheritance chain walking** — `Api::V2::Admin::AccountsController` → `Api::V1::Admin::AccountsController` → `Api::BaseController` → `ApplicationController`. Auth declared in ANY ancestor now applies to the child.
-- ✅ **Broader auth patterns** — added `doorkeeper_authorize!` (OAuth), `require_authentication` (FASP/custom), `require_authenticated_user` (Mastodon's Api::BaseController), `require_authenticated_account`, `ensure_authenticated`.
-- ✅ **controllerAction inference for member/collection blocks** — `post :read` inside `resources :annual_reports do member do ... end` now correctly maps to `api/v1/annual_reports#read` (was `unknown#unknown`).
-- ✅ **Singular resource pluralization** — `resource :preview` now maps to `PreviewsController` (Rails convention — singular resources use plural controllers).
-- ✅ **skip_before_action respect across inheritance** — child's `skip_before_action :require_user!` cancels parent's `before_action :require_user!`.
-- ✅ **Cycle detection + maxDepth limit** — prevents infinite loops on circular inheritance.
-- ✅ 28 new unit tests (parseParentClassName, rubyClassNameToFilePath, detectRailsAuthWithInheritance, integration).
+- ✅ **`with_options to: 'controller#action' do`** — Previously treated as transparent scope, ignoring the `to:` option. Now captures the mapping and applies it to inner routes. Fixes `/api/v1/streaming` (was `unknown#unknown`, now `streaming#index`).
+- ✅ **`controller: :name` modifier (symbol form)** — `resources :reblogged_by, controller: :reblogged_by_accounts` now uses the explicit controller override. Fixes `/api/v1/statuses/reblogged_by` and `/favourited_by`.
+- ✅ **`controller: 'name'` modifier (string form)** — `resource :action, controller: 'account_actions'` now also works with string form. Fixes `/api/v1/admin/accounts/{id}/action`.
+- ✅ **Improved pluralization** — `history → histories` (was `historys`), `policy → policies` (was `policys`), `church → churches`, `box → boxes`. Fixes `/api/v1/statuses/history`, `/notifications/policy`.
 
-### Mastodon scan improvement
+### Mastodon scan improvement (cumulative)
 
-| Metric | v0.8.0 | v0.8.1 | Change |
-|---|---|---|---|
-| CRITICAL (no auth) | 505 | 264 | **↓ 48%** |
-| HIGH (has auth) | 96 | 337 | **↑ 241** |
+| Metric | v0.8.0 | v0.8.1 | v0.8.2 | Total change |
+|---|---|---|---|---|
+| CRITICAL (no auth) | 505 | 264 | **216** | **↓ 57%** |
+| HIGH (has auth) | 96 | 337 | **385** | **↑ 289** |
 
-All 5 manually-traced suspects now correctly show `auth: true`.
-
-### Test count: 289 (up from 261)
+### Test count: 289 (unchanged from v0.8.1 — fixes were parser-level, no new test files)
 
 ---
 
