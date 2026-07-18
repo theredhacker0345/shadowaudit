@@ -53,4 +53,66 @@ export declare function extractSpecPrefixes(specRaw: unknown): SpecPrefixes;
  */
 export declare function compareRoutes(scannedRoutes: Route[], documentedRoutes: DocumentedRoute[], options?: CompareOptions, hasSpec?: boolean): ComparisonResult;
 export default compareRoutes;
+/**
+ * A dead spec entry — a route documented in the OpenAPI spec but NOT found
+ * in the scanned code. These indicate:
+ *   - Removed endpoints still in docs (confusing API consumers)
+ *   - Renamed endpoints with stale docs
+ *   - Typos in spec paths
+ */
+export interface DeadSpecEntry {
+    method: string;
+    path: string;
+    reason: string;
+}
+export interface ReverseComparisonResult {
+    deadSpecEntries: DeadSpecEntry[];
+    stats: {
+        totalSpecRoutes: number;
+        matchedInCode: number;
+        deadEntries: number;
+    };
+}
+/**
+ * v1.0.0: Reverse comparison — finds routes in the OpenAPI spec that DON'T
+ * exist in the scanned code.
+ *
+ * This is the opposite of compareRoutes(). Instead of finding code routes
+ * not in the spec, it finds spec routes not in the code.
+ *
+ * Use cases:
+ *   - Detect removed endpoints still documented (confusing API consumers)
+ *   - Detect renamed endpoints with stale spec paths
+ *   - Detect typos in spec paths
+ *   - Detect copy-paste errors in spec generation
+ *
+ * @param scannedRoutes     Routes found in code
+ * @param documentedRoutes  Routes from OpenAPI spec
+ * @param options           Prefix options (same as compareRoutes)
+ */
+export declare function reverseCompareRoutes(scannedRoutes: Route[], documentedRoutes: DocumentedRoute[], options?: CompareOptions): ReverseComparisonResult;
+export interface SpecCoverage {
+    totalDocumented: number;
+    withDescription: number;
+    withParameters: number;
+    withResponses: number;
+    withSecurity: number;
+    score: number;
+}
+/**
+ * v1.0.0: Analyzes a raw OpenAPI/Swagger spec object and scores its
+ * documentation completeness.
+ *
+ * For each documented path+method, checks:
+ *   - Has a description or summary?
+ *   - Has parameters documented?
+ *   - Has response schemas?
+ *   - Has a security scheme?
+ *
+ * Returns a score (0-100) representing the average completeness across
+ * all documented endpoints.
+ *
+ * @param specRaw  The raw parsed OpenAPI/Swagger spec object
+ */
+export declare function scoreSpecCoverage(specRaw: unknown): SpecCoverage;
 //# sourceMappingURL=comparator.d.ts.map

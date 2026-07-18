@@ -25,7 +25,7 @@ export interface ScanResult {
 export interface Config {
   spec?: string;                    // path to openapi.json or swagger.yaml
   dir?: string;                     // directory to scan
-  format?: 'table' | 'json' | 'sarif';
+  format?: 'table' | 'json' | 'sarif' | 'markdown';
   failOn?: 'critical' | 'high' | 'info';
   authPatterns?: string[];          // custom auth middleware names
   ignore?: string[];                // paths to ignore

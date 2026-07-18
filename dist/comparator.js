@@ -2,6 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.extractSpecPrefixes = extractSpecPrefixes;
 exports.compareRoutes = compareRoutes;
+exports.reverseCompareRoutes = reverseCompareRoutes;
+exports.scoreSpecCoverage = scoreSpecCoverage;
 const url_1 = require("url");
 const spec_1 = require("./parsers/spec");
 /**
@@ -204,4 +206,144 @@ function compareRoutes(scannedRoutes, documentedRoutes, options = {}, hasSpec = 
     };
 }
 exports.default = compareRoutes;
+/**
+ * v1.0.0: Reverse comparison — finds routes in the OpenAPI spec that DON'T
+ * exist in the scanned code.
+ *
+ * This is the opposite of compareRoutes(). Instead of finding code routes
+ * not in the spec, it finds spec routes not in the code.
+ *
+ * Use cases:
+ *   - Detect removed endpoints still documented (confusing API consumers)
+ *   - Detect renamed endpoints with stale spec paths
+ *   - Detect typos in spec paths
+ *   - Detect copy-paste errors in spec generation
+ *
+ * @param scannedRoutes     Routes found in code
+ * @param documentedRoutes  Routes from OpenAPI spec
+ * @param options           Prefix options (same as compareRoutes)
+ */
+function reverseCompareRoutes(scannedRoutes, documentedRoutes, options = {}) {
+    // Build a set of all scanned route keys
+    const scannedKeys = new Set();
+    for (const route of scannedRoutes) {
+        if (route.method.toUpperCase() === 'USE')
+            continue;
+        scannedKeys.add(scannedKey(route));
+    }
+    // Check each documented route — is it in the scanned set?
+    const deadEntries = [];
+    for (const dr of documentedRoutes) {
+        const key = documentedKey(dr, options);
+        if (!scannedKeys.has(key)) {
+            deadEntries.push({
+                method: dr.method,
+                path: dr.path,
+                reason: 'Route documented in spec but not found in scanned code — endpoint may have been removed, renamed, or the spec path may have a typo',
+            });
+        }
+    }
+    return {
+        deadSpecEntries: deadEntries,
+        stats: {
+            totalSpecRoutes: documentedRoutes.length,
+            matchedInCode: documentedRoutes.length - deadEntries.length,
+            deadEntries: deadEntries.length,
+        },
+    };
+}
+/**
+ * v1.0.0: Analyzes a raw OpenAPI/Swagger spec object and scores its
+ * documentation completeness.
+ *
+ * For each documented path+method, checks:
+ *   - Has a description or summary?
+ *   - Has parameters documented?
+ *   - Has response schemas?
+ *   - Has a security scheme?
+ *
+ * Returns a score (0-100) representing the average completeness across
+ * all documented endpoints.
+ *
+ * @param specRaw  The raw parsed OpenAPI/Swagger spec object
+ */
+function scoreSpecCoverage(specRaw) {
+    const empty = {
+        totalDocumented: 0,
+        withDescription: 0,
+        withParameters: 0,
+        withResponses: 0,
+        withSecurity: 0,
+        score: 0,
+    };
+    if (!specRaw || typeof specRaw !== 'object' || Array.isArray(specRaw)) {
+        return empty;
+    }
+    const spec = specRaw;
+    if (!spec.paths || typeof spec.paths !== 'object') {
+        return empty;
+    }
+    const HTTP_METHODS = ['get', 'post', 'put', 'delete', 'patch', 'head', 'options'];
+    let total = 0;
+    let hasDesc = 0;
+    let hasParams = 0;
+    let hasResponses = 0;
+    let hasSecurity = 0;
+    // Check if spec has global security defined
+    const hasGlobalSecurity = !!spec.security || !!spec.securitySchemes || !!spec.components?.securitySchemes;
+    for (const [pathStr, pathItem] of Object.entries(spec.paths)) {
+        if (!pathItem || typeof pathItem !== 'object')
+            continue;
+        for (const method of HTTP_METHODS) {
+            const operation = pathItem[method];
+            if (!operation || typeof operation !== 'object')
+                continue;
+            total++;
+            const op = operation;
+            // Description or summary
+            if (typeof op.description === 'string' && op.description.length > 0) {
+                hasDesc++;
+            }
+            else if (typeof op.summary === 'string' && op.summary.length > 0) {
+                hasDesc++;
+            }
+            else if (typeof pathItem.description === 'string') {
+                // Fall back to path-level description
+                hasDesc++;
+            }
+            // Parameters
+            if (Array.isArray(op.parameters) && op.parameters.length > 0) {
+                hasParams++;
+            }
+            // Responses with at least one schema
+            if (op.responses && typeof op.responses === 'object') {
+                const responses = op.responses;
+                const hasSchema = Object.values(responses).some((r) => r && typeof r === 'object' && ('schema' in r ||
+                    'content' in r));
+                if (hasSchema || Object.keys(responses).length > 0) {
+                    hasResponses++;
+                }
+            }
+            // Security (operation-level or global)
+            if (Array.isArray(op.security) || hasGlobalSecurity) {
+                hasSecurity++;
+            }
+        }
+    }
+    if (total === 0)
+        return empty;
+    const descScore = (hasDesc / total) * 25;
+    const paramScore = (hasParams / total) * 25;
+    const respScore = (hasResponses / total) * 25;
+    const secScore = (hasSecurity / total) * 25;
+    const score = Math.round(descScore + paramScore + respScore + secScore);
+    return {
+        totalDocumented: total,
+        withDescription: hasDesc,
+        withParameters: hasParams,
+        withResponses: hasResponses,
+        withSecurity: hasSecurity,
+        score,
+    };
+}
 //# sourceMappingURL=comparator.js.map

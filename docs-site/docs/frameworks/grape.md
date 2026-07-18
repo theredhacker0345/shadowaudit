@@ -216,7 +216,7 @@ shadowaudit --dir ./gitlabhq --framework rails --spec ./gitlabhq/doc/api/openapi
 ## CI integration
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v0.9.0
+- uses: darkmaster0345/shadow-Audit@v1.0.0
   with:
     dir: '.'
     spec: './doc/api/openapi/openapi_v2.yaml'

@@ -22,7 +22,7 @@ export interface ScanResult {
 export interface Config {
     spec?: string;
     dir?: string;
-    format?: 'table' | 'json' | 'sarif';
+    format?: 'table' | 'json' | 'sarif' | 'markdown';
     failOn?: 'critical' | 'high' | 'info';
     authPatterns?: string[];
     ignore?: string[];

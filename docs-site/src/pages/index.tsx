@@ -51,7 +51,7 @@ export default function Home(): React.JSX.Element {
       <div style={{ backgroundColor: '#0F172A' }}>
         {/* HERO SECTION */}
         <div className="heroSection">
-          <div className="heroBadge">v0.9.0 — Now with Grape API scanner + Rails concern expansion</div>
+          <div className="heroBadge">v1.0.0 — Now with Grape API scanner + Rails concern expansion</div>
           <h1 className="heroTitle">
             Find shadow API routes<br />before they reach production.
           </h1>
@@ -95,7 +95,7 @@ export default function Home(): React.JSX.Element {
 <span style={{ color: '#4ADE80' }}>$ npm install -g shadowaudit</span>{'\n'}
 <span style={{ color: '#4ADE80' }}>$ shadowaudit --spec openapi.json --dir ./src</span>{'\n'}
 {'\n'}
-<span style={{ color: '#F8FAFC' }}>  shadowaudit v0.9.0 — Shadow API Scanner</span>{'\n'}
+<span style={{ color: '#F8FAFC' }}>  shadowaudit v1.0.0 — Shadow API Scanner</span>{'\n'}
 <span style={{ color: '#F8FAFC' }}>  ─────────────────────────────────────────</span>{'\n'}
 <span style={{ color: '#F8FAFC' }}>  Route              Severity    Auth</span>{'\n'}
 <span style={{ color: '#F8FAFC' }}>  ─────────────────────────────────────────</span>{'\n'}
@@ -177,7 +177,7 @@ export default function Home(): React.JSX.Element {
           </p>
           <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
             <Link className="realWorldLink" to="/blog/v090-grape-scanner-gitlab-mastodon-audit">
-              Read the v0.9.0 audit →
+              Read the v1.0.0 audit →
             </Link>
             <Link className="realWorldLink" to="/blog/ghost-cms-scan">
               Ghost CMS writeup →

@@ -54,6 +54,7 @@ const index_1 = require("./formatters/index");
 const spec_2 = require("./generators/spec");
 const diff_1 = require("./diff");
 const watch_1 = require("./watch");
+const comparator_2 = require("./comparator");
 const program = new commander_1.Command();
 program
     .name('shadowaudit')
@@ -61,13 +62,15 @@ program
     .description('Static API security scanner for undocumented routes')
     .option('--dir <path>', 'Directory to scan')
     .option('--spec <path>', 'Path to OpenAPI/Swagger spec file')
-    .option('--format <type>', 'Output format: table, json, sarif')
+    .option('--format <type>', 'Output format: table, json, sarif, markdown')
     .option('--fail-on <level>', 'Fail CI pipeline on: critical, high, info')
     .option('--framework <name>', 'Force framework: express, fastapi, django, flask, nestjs, rails')
     .option('--generate-spec', 'Generate OpenAPI spec from scanned routes (no comparison)')
     .option('--diff', 'Show only new findings since last scan (requires persistent cache)')
     .option('--concurrency <n>', 'Parallel file scan concurrency (default: 8, max: 64)', '8')
-    .option('--watch', 'Watch for file changes and re-scan automatically (debounced 300ms, Ctrl+C to exit)');
+    .option('--watch', 'Watch for file changes and re-scan automatically (debounced 300ms, Ctrl+C to exit)')
+    .option('--reverse', 'v1.0.0+ — Find dead spec entries (routes in spec NOT in code)')
+    .option('--coverage', 'v1.0.0+ — Score OpenAPI spec completeness (descriptions, params, responses, security)');
 /**
  * Auto-detects the web framework of a project by inspecting dependency
  * manifest files. Returns null if no framework can be confidently detected.
@@ -333,6 +336,70 @@ async function main() {
         const rawSpec = await (0, spec_1.parseSpecRaw)(config.spec);
         const documentedRoutes = await (0, spec_1.parseSpec)(config.spec);
         const prefixes = rawSpec ? (0, comparator_1.extractSpecPrefixes)(rawSpec) : {};
+        // v1.0.0: --coverage — score spec completeness
+        if (options.coverage && rawSpec) {
+            const coverage = (0, comparator_2.scoreSpecCoverage)(rawSpec);
+            console.log('');
+            console.log('═'.repeat(50));
+            console.log('  OpenAPI Spec Coverage Report');
+            console.log('═'.repeat(50));
+            console.log(`  Total documented routes : ${coverage.totalDocumented}`);
+            console.log(`  With description        : ${coverage.withDescription}/${coverage.totalDocumented} (${Math.round(coverage.withDescription / coverage.totalDocumented * 100)}%)`);
+            console.log(`  With parameters         : ${coverage.withParameters}/${coverage.totalDocumented} (${Math.round(coverage.withParameters / coverage.totalDocumented * 100)}%)`);
+            console.log(`  With response schemas   : ${coverage.withResponses}/${coverage.totalDocumented} (${Math.round(coverage.withResponses / coverage.totalDocumented * 100)}%)`);
+            console.log(`  With security scheme    : ${coverage.withSecurity}/${coverage.totalDocumented} (${Math.round(coverage.withSecurity / coverage.totalDocumented * 100)}%)`);
+            console.log('─'.repeat(50));
+            const scoreColor = coverage.score >= 75 ? '\x1b[32m' : coverage.score >= 50 ? '\x1b[33m' : '\x1b[31m';
+            console.log(`  Spec Coverage Score     : ${scoreColor}${coverage.score}/100\x1b[0m`);
+            console.log('═'.repeat(50));
+            console.log('');
+            // If --coverage is combined with --format json, also output the coverage object
+            if (config.format === 'json') {
+                const coverageOutput = JSON.stringify({ specCoverage: coverage }, null, 2);
+                console.log(coverageOutput);
+            }
+            // If only --coverage was requested (no --reverse, no normal scan), exit
+            if (options.coverage && !options.reverse && !options.diff) {
+                process.exit(0);
+            }
+        }
+        // v1.0.0: --reverse — find dead spec entries (routes in spec NOT in code)
+        if (options.reverse) {
+            const reverseResult = (0, comparator_2.reverseCompareRoutes)(routes, documentedRoutes, {
+                specBasePath: prefixes.basePath,
+                specServerPrefix: prefixes.serverPrefix,
+            });
+            console.log('');
+            console.log('═'.repeat(50));
+            console.log('  Reverse Mode — Dead Spec Entries');
+            console.log('═'.repeat(50));
+            console.log(`  Total spec routes    : ${reverseResult.stats.totalSpecRoutes}`);
+            console.log(`  Matched in code      : ${reverseResult.stats.matchedInCode}`);
+            console.log(`  Dead spec entries    : ${reverseResult.stats.deadEntries}`);
+            console.log('═'.repeat(50));
+            console.log('');
+            if (reverseResult.deadSpecEntries.length > 0) {
+                console.log('Dead spec entries (in spec but NOT in code):');
+                console.log('');
+                for (const entry of reverseResult.deadSpecEntries) {
+                    console.log(`  ${entry.method} ${entry.path}`);
+                }
+                console.log('');
+                console.log(`→ ${reverseResult.deadSpecEntries.length} dead spec entries found. These may be removed endpoints, renamed routes, or typos.`);
+            }
+            else {
+                console.log('✓ No dead spec entries — all spec routes exist in code.');
+            }
+            if (config.format === 'json') {
+                const reverseOutput = JSON.stringify({
+                    reverseMode: true,
+                    stats: reverseResult.stats,
+                    deadSpecEntries: reverseResult.deadSpecEntries,
+                }, null, 2);
+                console.log(reverseOutput);
+            }
+            process.exit(reverseResult.deadSpecEntries.length > 0 ? 1 : 0);
+        }
         const result = (0, comparator_1.compareRoutes)(routes, documentedRoutes, {
             specBasePath: prefixes.basePath,
             specServerPrefix: prefixes.serverPrefix,
