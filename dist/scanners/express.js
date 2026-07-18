@@ -508,47 +508,100 @@ function resolveRequirePath(requirePath, mountFileDir, allFiles) {
  * it fixes the most common case (`app.use('/api/v1', require('./routes/x'))`)
  * which was producing 100% false positives in v0.1.0.
  */
+/**
+ * v1.0.1: FIX 6 — Graph-based mount prefix resolution for deep router chains.
+ *
+ * Replaces the old 1-level resolution with a recursive graph walk.
+ *
+ * Algorithm:
+ *   1. Build a mount graph: Map<targetFile, Array<{prefix, sourceFile}>>
+ *   2. For each route file, DFS backwards through the graph to find ALL mount
+ *      chains leading to it, accumulating prefixes as we go.
+ *   3. Apply the full accumulated prefix to each route.
+ *   4. Cycle detection: if we revisit a file, break and warn.
+ *   5. Max depth: 20 hops (safety limit).
+ */
 function applyMountPrefixes(routes, mountPoints, allFiles) {
     if (mountPoints.length === 0)
         return routes;
-    // Build a map: filePath → list of prefixes to apply.
-    // Only mount points with a require-path target are resolvable.
-    const fileToPrefixes = new Map();
+    // Build mount graph: targetFile → [{prefix, sourceFile}]
+    // This maps "which files mount THIS file, and with what prefix?"
+    const mountGraph = new Map();
     for (const mp of mountPoints) {
         if (!mp.target)
             continue;
-        // Skip variable-name targets — we can't resolve them without module graph.
         if (!mp.target.startsWith('.'))
             continue;
         const mountFileDir = path.dirname(mp.file);
         const resolvedFile = resolveRequirePath(mp.target, mountFileDir, allFiles);
         if (!resolvedFile)
             continue;
-        // Normalize the resolved file path to match the route.file format
-        // (relative to the scanned directory, forward slashes).
-        const normalizedFile = resolvedFile.replace(/\\/g, '/');
-        const existing = fileToPrefixes.get(normalizedFile) ?? [];
-        if (!existing.includes(mp.prefix)) {
-            existing.push(mp.prefix);
-        }
-        fileToPrefixes.set(normalizedFile, existing);
+        const normalizedTarget = resolvedFile.replace(/\\/g, '/');
+        const normalizedSource = mp.file.replace(/\\/g, '/');
+        const entry = { prefix: mp.prefix, sourceFile: normalizedSource };
+        const existing = mountGraph.get(normalizedTarget) ?? [];
+        existing.push(entry);
+        mountGraph.set(normalizedTarget, existing);
     }
-    if (fileToPrefixes.size === 0)
+    if (mountGraph.size === 0)
         return routes;
+    /**
+     * Recursively walk the mount graph backwards to find all accumulated
+     * prefixes for a given file. Returns an array of prefix strings
+     * (each is the FULL accumulated prefix from all ancestors).
+     *
+     * If a file is mounted by multiple parents (e.g. same router used in
+     * two places), returns multiple prefixes.
+     */
+    function getAccumulatedPrefixes(filePath, visited = new Set(), depth = 0) {
+        if (depth > 20) {
+            // Safety limit — avoid infinite loops on pathological graphs
+            return [''];
+        }
+        // Cycle detection
+        if (visited.has(filePath)) {
+            return [''];
+        }
+        visited.add(filePath);
+        const mounters = mountGraph.get(filePath);
+        if (!mounters || mounters.length === 0) {
+            // This file is not mounted by anything — no prefix
+            return [''];
+        }
+        const allPrefixes = [];
+        for (const mounter of mounters) {
+            // Get the parent's accumulated prefixes (recursive)
+            const parentPrefixes = getAccumulatedPrefixes(mounter.sourceFile, new Set(visited), depth + 1);
+            for (const parentPrefix of parentPrefixes) {
+                // Combine parent prefix + this mount's prefix
+                const normalizedMountPrefix = mounter.prefix.endsWith('/')
+                    ? mounter.prefix.slice(0, -1)
+                    : mounter.prefix;
+                const normalizedParentPrefix = parentPrefix.endsWith('/')
+                    ? parentPrefix.slice(0, -1)
+                    : parentPrefix;
+                const combined = `${normalizedParentPrefix}${normalizedMountPrefix}`;
+                allPrefixes.push(combined);
+            }
+        }
+        return allPrefixes.length > 0 ? allPrefixes : [''];
+    }
     const result = [];
     for (const route of routes) {
-        const prefixes = fileToPrefixes.get(route.file);
-        if (!prefixes || prefixes.length === 0) {
+        const prefixes = getAccumulatedPrefixes(route.file);
+        if (prefixes.length === 0 || (prefixes.length === 1 && prefixes[0] === '')) {
             // No mount prefix applies — keep the route as-is.
             result.push(route);
             continue;
         }
         for (const prefix of prefixes) {
+            if (!prefix) {
+                // Empty prefix = file is reachable without a mount (root-level)
+                result.push(route);
+                continue;
+            }
             // Never double-apply: if the route path already starts with the prefix
-            // (after normalizing for trailing-slash differences), skip prepending.
-            const normalizedPrefix = prefix.endsWith('/')
-                ? prefix.slice(0, -1)
-                : prefix;
+            const normalizedPrefix = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
             if (route.path.startsWith(normalizedPrefix + '/') || route.path === normalizedPrefix) {
                 result.push(route);
                 continue;

@@ -96,6 +96,53 @@ const AUTH_WINDOW_BELOW = 5;
  */
 const NESTJS_ROUTE_REGEX = /^(\s*)@(Get|Post|Put|Delete|Patch|All|Head|Options)\s*(?:\(\s*['"](.*?)['"]\s*\))?/;
 /**
+ * Matches NestJS @Version() decorator:
+ *
+ *   @Version('1')       → version '1'
+ *   @Version('2')       → version '2'
+ *   @Version(['1','2']) → versions ['1', '2']
+ *   @Version(VERSION_NEUTRAL) → no version prefix
+ *
+ * Capture groups:
+ *   1 — version string (single version)
+ *   2 — array contents (multiple versions)
+ */
+const VERSION_REGEX = /@Version\s*\(\s*(?:['"](\w+)['"]|\[([^\]]+)\])/;
+/**
+ * Parse @Version() decorator value into an array of version strings.
+ * Returns null if no @Version() found, or if VERSION_NEUTRAL is used.
+ */
+function parseVersionDecorator(lines, controllerLineIdx, classLineIdx) {
+    // Check lines above @Controller and between @Controller and class declaration
+    const searchStart = Math.max(0, controllerLineIdx - 5);
+    const searchEnd = classLineIdx >= 0 ? classLineIdx : controllerLineIdx + 5;
+    for (let j = searchStart; j <= searchEnd; j++) {
+        const line = lines[j];
+        if (!line.includes('@Version'))
+            continue;
+        // Check for VERSION_NEUTRAL constant
+        if (line.includes('VERSION_NEUTRAL')) {
+            return null; // No version prefix
+        }
+        const match = line.match(VERSION_REGEX);
+        if (!match)
+            continue;
+        if (match[1]) {
+            // Single version: @Version('2')
+            return [match[1]];
+        }
+        else if (match[2]) {
+            // Array: @Version(['1', '2'])
+            return match[2]
+                .split(/[,\s]+/)
+                .map((s) => s.replace(/['"]/g, '').trim())
+                .filter(Boolean);
+        }
+    }
+    // Also check for method-level @Version() during route parsing
+    return null;
+}
+/**
  * Matches NestJS controller decorators:
  *
  *   @Controller('users')
@@ -266,10 +313,13 @@ async function parseRoutesFromNestJS(code, filename, authPatterns) {
                 break;
             }
         }
+        // v1.0.1: Parse @Version() decorator (class-level)
+        const versions = parseVersionDecorator(lines, i, classLineIdx);
         controllers.push({
             name: className,
             prefix,
             hasGuards,
+            versions,
             startLine: i,
             endLine,
         });
@@ -305,13 +355,29 @@ async function parseRoutesFromNestJS(code, filename, authPatterns) {
             fullPath = fullPath.replace(/:(\w+)/g, '{$1}');
             const lineNum = i + 1;
             const hasAuth = detectNestJSAuth(lines, i, controller.hasGuards, authPatterns);
-            routes.push({
-                method,
-                path: fullPath,
-                file: filename,
-                line: lineNum,
-                hasAuth,
-            });
+            // v1.0.1: @Version() support
+            // If controller has @Version('n'), prepend /v{n} to the path.
+            // If @Version(['1','2']), emit the route for EACH version.
+            if (controller.versions && controller.versions.length > 0) {
+                for (const ver of controller.versions) {
+                    routes.push({
+                        method,
+                        path: `/v${ver}${fullPath}`,
+                        file: filename,
+                        line: lineNum,
+                        hasAuth,
+                    });
+                }
+            }
+            else {
+                routes.push({
+                    method,
+                    path: fullPath,
+                    file: filename,
+                    line: lineNum,
+                    hasAuth,
+                });
+            }
         }
     }
     // Also handle routes outside of controllers (shouldn't happen in NestJS, but be safe)

@@ -50,6 +50,19 @@ export declare function detectMountPoints(fileContent: string, filePath: string)
  * it fixes the most common case (`app.use('/api/v1', require('./routes/x'))`)
  * which was producing 100% false positives in v0.1.0.
  */
+/**
+ * v1.0.1: FIX 6 — Graph-based mount prefix resolution for deep router chains.
+ *
+ * Replaces the old 1-level resolution with a recursive graph walk.
+ *
+ * Algorithm:
+ *   1. Build a mount graph: Map<targetFile, Array<{prefix, sourceFile}>>
+ *   2. For each route file, DFS backwards through the graph to find ALL mount
+ *      chains leading to it, accumulating prefixes as we go.
+ *   3. Apply the full accumulated prefix to each route.
+ *   4. Cycle detection: if we revisit a file, break and warn.
+ *   5. Max depth: 20 hops (safety limit).
+ */
 export declare function applyMountPrefixes(routes: Route[], mountPoints: MountPoint[], allFiles: string[]): Route[];
 /**
  * Recursively scan a directory for Express.js route definitions.

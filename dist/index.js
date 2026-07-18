@@ -70,7 +70,8 @@ program
     .option('--concurrency <n>', 'Parallel file scan concurrency (default: 8, max: 64)', '8')
     .option('--watch', 'Watch for file changes and re-scan automatically (debounced 300ms, Ctrl+C to exit)')
     .option('--reverse', 'v1.0.0+ — Find dead spec entries (routes in spec NOT in code)')
-    .option('--coverage', 'v1.0.0+ — Score OpenAPI spec completeness (descriptions, params, responses, security)');
+    .option('--coverage', 'v1.0.0+ — Score OpenAPI spec completeness (descriptions, params, responses, security)')
+    .option('--ignore-paths <paths>', 'v1.0.1+ — Comma-separated paths to ignore (exact, /prefix/*, or * for all)');
 /**
  * Auto-detects the web framework of a project by inspecting dependency
  * manifest files. Returns null if no framework can be confidently detected.
@@ -213,8 +214,9 @@ async function main() {
         console.log(`║     shadowaudit v${package_json_1.version.padEnd(13)}║`);
         console.log('║     API Shadow Route Scanner   ║');
         console.log('╚════════════════════════════════╝');
-        logger_1.logger.warn('Could not auto-detect framework. Use --framework express|fastapi|django');
-        process.exit(0);
+        logger_1.logger.error('Could not auto-detect framework. Use --framework express|fastapi|django|flask|nestjs|rails');
+        logger_1.logger.error('Exit code 2: tool error (framework not detected)');
+        process.exit(2);
     }
     // Display the framework name nicely: if auto-detected, show the detected
     // name; if user-specified, show what they passed.
@@ -280,11 +282,11 @@ async function main() {
     if (options.watch) {
         if (options.generateSpec) {
             logger_1.logger.error('--watch cannot be combined with --generate-spec');
-            process.exit(1);
+            process.exit(2);
         }
         if (options.format === 'json' || options.format === 'sarif') {
             logger_1.logger.error('--watch requires --format table (default). json/sarif output is not streamable.');
-            process.exit(1);
+            process.exit(2);
         }
         if (!config.spec) {
             // Defer to the --diff/--spec check below — it will print the proper error
@@ -305,16 +307,73 @@ async function main() {
     // check, so the user gets the correct error message and exit code.
     if (options.diff && !config.spec) {
         logger_1.logger.error('--diff mode requires --spec to compare against');
-        process.exit(1);
+        process.exit(2);
     }
     // v0.7.0: --watch also requires --spec (separate from --diff)
     if (options.watch && !config.spec) {
         logger_1.logger.error('--watch mode requires --spec to compare against');
-        process.exit(1);
+        process.exit(2);
     }
     if (!config.spec && !options.watch) {
         logger_1.logger.warn('No spec file provided — skipping delta comparison. Use --spec to enable.');
         process.exit(0);
+    }
+    // v1.0.1: FIX 2 — Validate spec file BEFORE attempting comparison.
+    // If spec is missing, invalid, or has no paths, exit 2 (tool error).
+    if (config.spec && !options.generateSpec) {
+        if (!fs.existsSync(config.spec)) {
+            logger_1.logger.error(`Spec file not found: ${config.spec}`);
+            logger_1.logger.error('Exit code 2: tool error (spec file missing)');
+            process.exit(2);
+        }
+        // Try to parse the spec — if it fails, exit 2
+        const rawSpecValidation = await (0, spec_1.parseSpecRaw)(config.spec);
+        if (!rawSpecValidation) {
+            logger_1.logger.error(`Could not parse spec file: ${config.spec}`);
+            logger_1.logger.error('Exit code 2: tool error (spec file is invalid or unparseable)');
+            process.exit(2);
+        }
+        // Check for missing paths key (but allow paths: {} — empty spec is valid for --coverage)
+        const specObj = rawSpecValidation;
+        if (specObj.paths === undefined || specObj.paths === null) {
+            logger_1.logger.error(`Spec file has no 'paths' key: ${config.spec}`);
+            logger_1.logger.error('Exit code 2: tool error (spec is not a valid OpenAPI/Swagger spec)');
+            process.exit(2);
+        }
+    }
+    // v1.0.1: FIX 4 — --ignore-paths filter
+    // Filters routes from BOTH code and spec before comparison.
+    // Supports: exact match (/health), prefix wildcard (/internal/*), universal (*)
+    const ignorePaths = options.ignorePaths
+        ? options.ignorePaths.split(',').map((p) => p.trim()).filter(Boolean)
+        : [];
+    function shouldIgnoreRoute(routePath) {
+        if (ignorePaths.length === 0)
+            return false;
+        for (const pattern of ignorePaths) {
+            if (pattern === '*')
+                return true; // universal escape hatch
+            if (pattern.endsWith('/*')) {
+                // Prefix wildcard: /internal/* matches /internal/anything
+                const prefix = pattern.slice(0, -2);
+                if (routePath === prefix || routePath.startsWith(prefix + '/'))
+                    return true;
+            }
+            else {
+                // Exact match (after normalizing both sides)
+                if (routePath === pattern)
+                    return true;
+            }
+        }
+        return false;
+    }
+    // Apply filter to scanned routes
+    if (ignorePaths.length > 0) {
+        const before = scannedRoutes.length;
+        scannedRoutes = scannedRoutes.filter((r) => !shouldIgnoreRoute(r.path));
+        if (scannedRoutes.length < before) {
+            logger_1.logger.info(`--ignore-paths: filtered ${before - scannedRoutes.length} route(s)`);
+        }
     }
     // v0.7.0: --watch requires --spec to be meaningful (without a spec there
     // is nothing to compare against). We also disallow --watch with --generate-spec
@@ -334,8 +393,16 @@ async function main() {
         }
         // Reload spec on every watch iteration — the user may have edited it
         const rawSpec = await (0, spec_1.parseSpecRaw)(config.spec);
-        const documentedRoutes = await (0, spec_1.parseSpec)(config.spec);
+        let documentedRoutes = await (0, spec_1.parseSpec)(config.spec);
         const prefixes = rawSpec ? (0, comparator_1.extractSpecPrefixes)(rawSpec) : {};
+        // v1.0.1: Apply --ignore-paths to documented routes too (for --reverse mode)
+        if (ignorePaths.length > 0) {
+            const before = documentedRoutes.length;
+            documentedRoutes = documentedRoutes.filter((dr) => !shouldIgnoreRoute(dr.path));
+            if (documentedRoutes.length < before) {
+                logger_1.logger.info(`--ignore-paths: filtered ${before - documentedRoutes.length} spec route(s)`);
+            }
+        }
         // v1.0.0: --coverage — score spec completeness
         if (options.coverage && rawSpec) {
             const coverage = (0, comparator_2.scoreSpecCoverage)(rawSpec);
@@ -343,11 +410,12 @@ async function main() {
             console.log('═'.repeat(50));
             console.log('  OpenAPI Spec Coverage Report');
             console.log('═'.repeat(50));
+            const pct = (n, d) => d === 0 ? 'N/A' : `${Math.round(n / d * 100)}%`;
             console.log(`  Total documented routes : ${coverage.totalDocumented}`);
-            console.log(`  With description        : ${coverage.withDescription}/${coverage.totalDocumented} (${Math.round(coverage.withDescription / coverage.totalDocumented * 100)}%)`);
-            console.log(`  With parameters         : ${coverage.withParameters}/${coverage.totalDocumented} (${Math.round(coverage.withParameters / coverage.totalDocumented * 100)}%)`);
-            console.log(`  With response schemas   : ${coverage.withResponses}/${coverage.totalDocumented} (${Math.round(coverage.withResponses / coverage.totalDocumented * 100)}%)`);
-            console.log(`  With security scheme    : ${coverage.withSecurity}/${coverage.totalDocumented} (${Math.round(coverage.withSecurity / coverage.totalDocumented * 100)}%)`);
+            console.log(`  With description        : ${coverage.withDescription}/${coverage.totalDocumented} (${pct(coverage.withDescription, coverage.totalDocumented)})`);
+            console.log(`  With parameters         : ${coverage.withParameters}/${coverage.totalDocumented} (${pct(coverage.withParameters, coverage.totalDocumented)})`);
+            console.log(`  With response schemas   : ${coverage.withResponses}/${coverage.totalDocumented} (${pct(coverage.withResponses, coverage.totalDocumented)})`);
+            console.log(`  With security scheme    : ${coverage.withSecurity}/${coverage.totalDocumented} (${pct(coverage.withSecurity, coverage.totalDocumented)})`);
             console.log('─'.repeat(50));
             const scoreColor = coverage.score >= 75 ? '\x1b[32m' : coverage.score >= 50 ? '\x1b[33m' : '\x1b[31m';
             console.log(`  Spec Coverage Score     : ${scoreColor}${coverage.score}/100\x1b[0m`);
