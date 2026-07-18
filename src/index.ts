@@ -426,6 +426,9 @@ async function main(): Promise<void> {
 
       // If only --coverage was requested (no --reverse, no normal scan), exit
       if (options.coverage && !options.reverse && !options.diff) {
+        if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
+          console.log('\n💬 Found a bug or want a feature? → https://github.com/darkmaster0345/shadowaudit/discussions');
+        }
         process.exit(0);
       }
     }
@@ -466,6 +469,8 @@ async function main(): Promise<void> {
           deadSpecEntries: reverseResult.deadSpecEntries,
         }, null, 2);
         console.log(reverseOutput);
+      } else if (config.format !== 'markdown' && config.format !== 'sarif') {
+        console.log('\n💬 Found a bug or want a feature? → https://github.com/darkmaster0345/shadowaudit/discussions');
       }
 
       process.exit(reverseResult.deadSpecEntries.length > 0 ? 1 : 0);
@@ -635,6 +640,11 @@ async function main(): Promise<void> {
     // Return without calling process.exit() — the watcher + SIGINT handler
     // take over from here.
     return;
+  }
+
+  // v1.0.2: Feedback line — printed after all output, only in table format
+  if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
+    console.log('\n💬 Found a bug or want a feature? → https://github.com/darkmaster0345/shadowaudit/discussions');
   }
 
   process.exit(initialExitCode);
