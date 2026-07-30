@@ -139,20 +139,49 @@ function detectFlaskAuth(lines, decoratorLine, authPatterns) {
 }
 /**
  * Parse a Python source string and return the Flask routes detected in it.
+ *
+ * v1.0.3: Added Blueprint url_prefix detection.
+ * When a Blueprint is created with url_prefix='/api/v1', all routes
+ * decorated with @bp_name.route() get that prefix prepended.
+ *
+ * Also detects app.register_blueprint(bp, url_prefix='/api/v2') form.
  */
 async function parseRoutesFromFlask(code, filename, authPatterns) {
     const lines = code.split('\n');
     const routes = [];
+    // v1.0.3: Build map of Blueprint object name → url_prefix
+    // Pattern 1: bp = Blueprint('name', __name__, url_prefix='/api/v1')
+    // Pattern 2: app.register_blueprint(bp, url_prefix='/api/v2')
+    const blueprintPrefixes = new Map();
+    for (const line of lines) {
+        const bpMatch = line.match(/(\w+)\s*=\s*Blueprint\s*\([^)]*url_prefix\s*=\s*['"]([^'"]+)['"]/);
+        if (bpMatch) {
+            blueprintPrefixes.set(bpMatch[1], bpMatch[2]);
+        }
+        const regMatch = line.match(/register_blueprint\s*\(\s*(\w+)\s*,\s*[^)]*url_prefix\s*=\s*['"]([^'"]+)['"]/);
+        if (regMatch) {
+            blueprintPrefixes.set(regMatch[1], regMatch[2]);
+        }
+    }
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         const match = line.match(FLASK_ROUTE_REGEX);
         if (!match)
             continue;
+        const objectName = match[2]; // e.g. 'app', 'bp', 'api'
         const routePath = match[3];
         const lineNum = i + 1;
         const hasAuth = detectFlaskAuth(lines, lineNum, authPatterns);
         // Convert Flask <param> syntax to {param}
         const normalizedPath = convertFlaskParams(routePath);
+        // v1.0.3: Apply Blueprint url_prefix if this route is on a Blueprint
+        let finalPath = normalizedPath;
+        const prefix = blueprintPrefixes.get(objectName);
+        if (prefix) {
+            const cleanPrefix = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
+            const cleanPath = finalPath.startsWith('/') ? finalPath : `/${finalPath}`;
+            finalPath = `${cleanPrefix}${cleanPath}`;
+        }
         // Check for explicit methods= parameter
         const methods = extractMethods(line);
         if (methods && methods.length > 0) {
@@ -160,7 +189,7 @@ async function parseRoutesFromFlask(code, filename, authPatterns) {
             for (const method of methods) {
                 routes.push({
                     method,
-                    path: normalizedPath,
+                    path: finalPath,
                     file: filename,
                     line: lineNum,
                     hasAuth,
@@ -171,7 +200,7 @@ async function parseRoutesFromFlask(code, filename, authPatterns) {
             // Flask defaults to GET only
             routes.push({
                 method: 'GET',
-                path: normalizedPath,
+                path: finalPath,
                 file: filename,
                 line: lineNum,
                 hasAuth,

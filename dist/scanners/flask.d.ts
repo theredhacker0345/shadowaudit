@@ -1,6 +1,12 @@
 import { Route } from '../types';
 /**
  * Parse a Python source string and return the Flask routes detected in it.
+ *
+ * v1.0.3: Added Blueprint url_prefix detection.
+ * When a Blueprint is created with url_prefix='/api/v1', all routes
+ * decorated with @bp_name.route() get that prefix prepended.
+ *
+ * Also detects app.register_blueprint(bp, url_prefix='/api/v2') form.
  */
 export declare function parseRoutesFromFlask(code: string, filename: string, authPatterns: string[]): Promise<Route[]>;
 /**
