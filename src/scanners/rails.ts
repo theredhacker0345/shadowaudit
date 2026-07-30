@@ -1202,6 +1202,28 @@ export async function scanRails(
   routesFiles = routesFiles.filter((f) => !shouldExcludeFile(f, ignore));
 
   if (routesFiles.length === 0) {
+    // v1.0.1 FIX: Don't return early — check for Grape API files.
+    // A project might use ONLY Grape (no config/routes.rb) and we should
+    // still scan lib/api/*.rb.
+    const apiDir = path.join(absDir, 'lib', 'api');
+    let grapeRoutes: Route[] = [];
+    try {
+      const fs = require('fs');
+      if (fs.existsSync(apiDir) && fs.statSync(apiDir).isDirectory()) {
+        logger.info('No config/routes.rb found — running Grape scanner only...');
+        grapeRoutes = await scanGrape(dir, ignore, authPatterns, concurrency);
+        if (grapeRoutes.length > 0) {
+          logger.success(`Found ${grapeRoutes.length} Grape API routes in lib/api/`);
+        }
+      }
+    } catch (err: unknown) {
+      logger.warn(`Grape scan failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    if (grapeRoutes.length > 0) {
+      return grapeRoutes;
+    }
+
     logger.warn(`No config/routes.rb found in ${absDir}`);
     return [];
   }

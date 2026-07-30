@@ -206,8 +206,6 @@ function extractRoutes(ast, filename, fileContent, authPatterns) {
             //   router.post('/path', handler)
             if (firstArg && firstArg.type === 'StringLiteral') {
                 const routePath = firstArg.value;
-                // Use AST detection first; fall back to string-based window scan
-                // for auth declared in surrounding scope (imports, helpers).
                 const hasAuth = hasAuthFromAST ||
                     (0, auth_1.detectAuthInRoute)(fileContent, line, routePath, authPatterns);
                 routes.push({
@@ -217,6 +215,26 @@ function extractRoutes(ast, filename, fileContent, authPatterns) {
                     line,
                     hasAuth,
                 });
+                return;
+            }
+            // v1.0.1: PATTERN 1b — array of paths:
+            //   app.get(['/health', '/ping'], handler)
+            if (firstArg && firstArg.type === 'ArrayExpression') {
+                const arrayNode = firstArg;
+                for (const el of arrayNode.elements) {
+                    if (el && el.type === 'StringLiteral' && typeof el.value === 'string') {
+                        const routePath = el.value;
+                        const hasAuth = hasAuthFromAST ||
+                            (0, auth_1.detectAuthInRoute)(fileContent, line, routePath, authPatterns);
+                        routes.push({
+                            method: methodName.toUpperCase(),
+                            path: routePath,
+                            file: filename,
+                            line,
+                            hasAuth,
+                        });
+                    }
+                }
                 return;
             }
             // PATTERN 3+4 — chained method on a `.route('/path')` anchor:

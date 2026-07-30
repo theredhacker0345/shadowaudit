@@ -435,7 +435,13 @@ async function main(): Promise<void> {
 
     // v1.0.0: --reverse — find dead spec entries (routes in spec NOT in code)
     if (options.reverse) {
-      const reverseResult = reverseCompareRoutes(routes, documentedRoutes, {
+      // v1.0.1 FIX: Apply --ignore-paths to documentedRoutes BEFORE reverse comparison
+      let reverseDocRoutes = documentedRoutes;
+      if (ignorePaths.length > 0) {
+        reverseDocRoutes = documentedRoutes.filter((dr) => !shouldIgnoreRoute(dr.path));
+      }
+
+      const reverseResult = reverseCompareRoutes(routes, reverseDocRoutes, {
         specBasePath: prefixes.basePath,
         specServerPrefix: prefixes.serverPrefix,
       });
@@ -463,6 +469,8 @@ async function main(): Promise<void> {
       }
 
       if (config.format === 'json') {
+        // v1.0.1 FIX: Restore console.log so reverse JSON goes to real stdout
+        console.log = origConsoleLog;
         const reverseOutput = JSON.stringify({
           reverseMode: true,
           stats: reverseResult.stats,
