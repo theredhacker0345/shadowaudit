@@ -33,6 +33,7 @@ exports.detectRailsAuthInController = detectRailsAuthInController;
 exports.parseParentClassName = parseParentClassName;
 exports.rubyClassNameToFilePath = rubyClassNameToFilePath;
 exports.detectRailsAuthWithInheritance = detectRailsAuthWithInheritance;
+exports.extractEnclosingModule = extractEnclosingModule;
 /**
  * Hardcoded Rails auth patterns — ALWAYS checked.
  *
@@ -279,7 +280,43 @@ function detectRailsAuthWithInheritance(controllerContent, userAuthPatterns, con
         return false;
     }
     // Convert parent class name to file path
-    const parentFilePath = rubyClassNameToFilePath(parentClassName);
+    let parentFilePath = rubyClassNameToFilePath(parentClassName);
+    // v1.0.4 FIX: Module-nested parent class resolution.
+    //
+    // When a controller file uses the Ruby module-nesting form:
+    //   module Admin
+    //     class DashboardController < BaseController
+    //   end
+    //
+    // parseParentClassName returns just "BaseController" (without the "Admin::"
+    // prefix). rubyClassNameToFilePath("BaseController") → "base_controller.rb"
+    // — but the actual file is at "admin/base_controller.rb".
+    //
+    // Fix: if the parent class name has no "::" and the file isn't found at
+    // the root, extract the enclosing module from the file content and try
+    // prepending it as a namespace.
+    if (!parentClassName.includes('::') && !controllerFiles.has(parentFilePath)) {
+        const enclosingModule = extractEnclosingModule(controllerContent);
+        if (enclosingModule) {
+            const qualifiedParent = `${enclosingModule}::${parentClassName}`;
+            const qualifiedPath = rubyClassNameToFilePath(qualifiedParent);
+            if (controllerFiles.has(qualifiedPath)) {
+                parentFilePath = qualifiedPath;
+            }
+        }
+    }
+    // Also try: if parent IS found at root, check if there's ALSO a
+    // module-qualified version (more specific match wins)
+    if (!parentClassName.includes('::')) {
+        const enclosingModule = extractEnclosingModule(controllerContent);
+        if (enclosingModule) {
+            const qualifiedParent = `${enclosingModule}::${parentClassName}`;
+            const qualifiedPath = rubyClassNameToFilePath(qualifiedParent);
+            if (controllerFiles.has(qualifiedPath)) {
+                parentFilePath = qualifiedPath; // Prefer module-qualified path
+            }
+        }
+    }
     // Cycle detection
     if (visited.has(parentFilePath))
         return false;
@@ -374,5 +411,26 @@ function hasUnskippedAuth(controllerContent, userAuthPatterns, skips) {
  */
 function escapeRegex(s) {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+/**
+ * v1.0.4: Extracts the outermost module name from a Ruby file.
+ *
+ *   module Admin          → 'Admin'
+ *     class X < Y
+ *   end
+ *
+ *   module Api::V1        → 'Api::V1'
+ *     class X < Y
+ *   end
+ *
+ *   class X < Y            → null (no module)
+ *
+ * Returns null if no module declaration is found.
+ */
+function extractEnclosingModule(content) {
+    const match = content.match(/^\s*module\s+([\w:]+)/m);
+    if (!match)
+        return null;
+    return match[1];
 }
 //# sourceMappingURL=rails-auth.js.map

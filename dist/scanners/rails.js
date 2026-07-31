@@ -119,9 +119,9 @@ const MATCH_VIA_REGEX = /^match\s+(['"])([^'"]+)\1\s*,\s*via:\s*(?::(\w+)|\[([^\
 /** Match: root to: 'controller#action' OR root 'controller#action' */
 const ROOT_REGEX = /^root\s+(?:to:\s*)?(['"])([^'"]+)\1/;
 /** Match: resources :name, only: ... / except: ... etc. */
-const RESOURCES_REGEX = /^resources\s+:(\w+)\s*(?:,\s*(.*))?$/;
+const RESOURCES_REGEX = /^resources\s+:(\w+)\s*(.*)?$/;
 /** Match: resource :name (singular) */
-const RESOURCE_SINGULAR_REGEX = /^resource\s+:(\w+)\s*(?:,\s*(.*))?$/;
+const RESOURCE_SINGULAR_REGEX = /^resource\s+:(\w+)\s*(.*)?$/;
 /** Match: namespace :name do */
 const NAMESPACE_REGEX = /^namespace\s+:(\w+)\s*(?:,\s*(.*))?\s*do\s*$/;
 /** Match: scope path: '...', module: :name do */
@@ -485,8 +485,20 @@ function expandResourceDeclaration(state, name, modifiers, isSingular, lineNum) 
     const controllerName = controllerOverride
         ? controllerOverride
         : (isSingular ? pluralize(name) : name);
-    const fullControllerName = ctx.modulePath
-        ? `${ctx.modulePath}/${controllerName}`
+    // v1.0.4 FIX: Extract module: modifier from the resource declaration.
+    // `resource :preview, module: :terms_of_service` inside `namespace :admin`
+    // means the controller is at `admin/terms_of_service/previews_controller.rb`.
+    // Without this, the scanner looks for `admin/previews_controller.rb` (wrong).
+    const moduleModifierMatch = modifiers.match(/module:\s*:(\w+)/);
+    const moduleModifier = moduleModifierMatch ? moduleModifierMatch[1] : null;
+    let fullModulePath = ctx.modulePath || '';
+    if (moduleModifier) {
+        fullModulePath = fullModulePath
+            ? `${fullModulePath}/${moduleModifier}`
+            : moduleModifier;
+    }
+    const fullControllerName = fullModulePath
+        ? `${fullModulePath}/${controllerName}`
         : controllerName;
     for (const r of expanded) {
         // For plural resources, the pathSuffix may contain :id — we need to

@@ -277,15 +277,36 @@ function shouldExcludeFile(absPath, ignore) {
         if (segments.includes(ig))
             return true;
     }
-    // Exclude files inside __tests__ directories.
-    if (segments.includes('__tests__'))
-        return true;
-    // Exclude test/spec files.
+    // v1.0.4: Expanded test/mock infrastructure exclusion
+    const TEST_DIRS = new Set(['__tests__', '__mocks__', '__fixtures__', 'mirage', 'stories', 'e2e', 'cypress']);
+    for (const seg of segments) {
+        if (TEST_DIRS.has(seg))
+            return true;
+    }
+    // v1.0.4: Exclude test/spec/mock file patterns
     const basename = path.basename(absPath);
     if (basename.endsWith('.test.ts') ||
         basename.endsWith('.spec.ts') ||
         basename.endsWith('.test.js') ||
-        basename.endsWith('.spec.js')) {
+        basename.endsWith('.spec.js') ||
+        basename.endsWith('.test.tsx') ||
+        basename.endsWith('.spec.tsx') ||
+        basename.endsWith('.test.jsx') ||
+        basename.endsWith('.spec.jsx') ||
+        basename.endsWith('.stories.ts') ||
+        basename.endsWith('.stories.js') ||
+        basename.endsWith('.stories.tsx') ||
+        basename.endsWith('.stories.jsx') ||
+        basename.endsWith('.e2e-spec.ts') ||
+        basename.endsWith('.e2e-spec.js') ||
+        basename.endsWith('.e2e.ts') ||
+        basename.endsWith('.e2e.js')) {
+        return true;
+    }
+    // v1.0.4: Exclude files with mock/test/e2e prefixes
+    if (basename.startsWith('mock-') ||
+        basename.startsWith('test-') ||
+        basename.startsWith('e2e-')) {
         return true;
     }
     return false;

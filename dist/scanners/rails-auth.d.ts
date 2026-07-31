@@ -124,4 +124,20 @@ export declare function rubyClassNameToFilePath(className: string): string;
  * @param collectedSkips      Accumulated skip patterns from child controllers (internal)
  */
 export declare function detectRailsAuthWithInheritance(controllerContent: string, userAuthPatterns: string[], controllerFiles: Map<string, string>, visited?: Set<string>, maxDepth?: number, collectedSkips?: Set<string>): boolean;
+/**
+ * v1.0.4: Extracts the outermost module name from a Ruby file.
+ *
+ *   module Admin          → 'Admin'
+ *     class X < Y
+ *   end
+ *
+ *   module Api::V1        → 'Api::V1'
+ *     class X < Y
+ *   end
+ *
+ *   class X < Y            → null (no module)
+ *
+ * Returns null if no module declaration is found.
+ */
+export declare function extractEnclosingModule(content: string): string | null;
 //# sourceMappingURL=rails-auth.d.ts.map

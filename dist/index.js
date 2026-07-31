@@ -71,7 +71,8 @@ program
     .option('--watch', 'Watch for file changes and re-scan automatically (debounced 300ms, Ctrl+C to exit)')
     .option('--reverse', 'v1.0.0+ — Find dead spec entries (routes in spec NOT in code)')
     .option('--coverage', 'v1.0.0+ — Score OpenAPI spec completeness (descriptions, params, responses, security)')
-    .option('--ignore-paths <paths>', 'v1.0.1+ — Comma-separated paths to ignore (exact, /prefix/*, or * for all)');
+    .option('--ignore-paths <paths>', 'v1.0.1+ — Comma-separated paths to ignore (exact, /prefix/*, or * for all)')
+    .option('--allowlist <file>', 'v1.0.4+ — JSON file with public route patterns (downgrades CRITICAL → INFO)');
 /**
  * Auto-detects the web framework of a project by inspecting dependency
  * manifest files. Returns null if no framework can be confidently detected.
@@ -375,6 +376,44 @@ async function main() {
             logger_1.logger.info(`--ignore-paths: filtered ${before - scannedRoutes.length} route(s)`);
         }
     }
+    // v1.0.4: --allowlist — load public route patterns from JSON file
+    // Routes matching allowlist patterns are downgraded from CRITICAL → INFO
+    // Format: { "public_routes": ["/health", "/.well-known/*", "/oauth/*"] }
+    let allowlistPatterns = [];
+    if (options.allowlist) {
+        try {
+            const allowlistContent = fs.readFileSync(options.allowlist, 'utf-8');
+            const allowlistData = JSON.parse(allowlistContent);
+            if (Array.isArray(allowlistData.public_routes)) {
+                allowlistPatterns = allowlistData.public_routes;
+                logger_1.logger.info(`--allowlist: loaded ${allowlistPatterns.length} public route patterns from ${options.allowlist}`);
+            }
+            else {
+                logger_1.logger.warn(`--allowlist: no "public_routes" array found in ${options.allowlist}`);
+            }
+        }
+        catch (err) {
+            logger_1.logger.warn(`--allowlist: could not load ${options.allowlist}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+    function matchesAllowlist(routePath) {
+        if (allowlistPatterns.length === 0)
+            return false;
+        for (const pattern of allowlistPatterns) {
+            if (pattern === '*')
+                return true;
+            if (pattern.endsWith('/*')) {
+                const prefix = pattern.slice(0, -2);
+                if (routePath === prefix || routePath.startsWith(prefix + '/'))
+                    return true;
+            }
+            else {
+                if (routePath === pattern)
+                    return true;
+            }
+        }
+        return false;
+    }
     // v0.7.0: --watch requires --spec to be meaningful (without a spec there
     // is nothing to compare against). We also disallow --watch with --generate-spec
     // (the spec output goes to stdout once and exits — it can't stream) and
@@ -485,6 +524,24 @@ async function main() {
             specBasePath: prefixes.basePath,
             specServerPrefix: prefixes.serverPrefix,
         });
+        // v1.0.4: Apply --allowlist — downgrade CRITICAL → INFO for public routes
+        if (allowlistPatterns.length > 0 && result.findings.length > 0) {
+            let downgraded = 0;
+            for (const finding of result.findings) {
+                if (finding.severity === 'CRITICAL' && matchesAllowlist(finding.route.path)) {
+                    finding.severity = 'INFO';
+                    finding.reason = 'Route matches allowlist pattern — intentionally public (downgraded from CRITICAL)';
+                    downgraded++;
+                }
+            }
+            if (downgraded > 0) {
+                // Recalculate stats
+                result.stats.critical = result.findings.filter(f => f.severity === 'CRITICAL').length;
+                result.stats.high = result.findings.filter(f => f.severity === 'HIGH').length;
+                result.stats.info = result.findings.filter(f => f.severity === 'INFO').length;
+                logger_1.logger.info(`--allowlist: downgraded ${downgraded} CRITICAL → INFO (public routes)`);
+            }
+        }
         // v0.6.0: --diff mode
         let diffResult = null;
         let effectiveFindings = result.findings;

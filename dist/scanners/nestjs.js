@@ -402,14 +402,20 @@ function shouldExcludeFile(absPath, ignore) {
         if (segments.includes(ig))
             return true;
     }
-    if (segments.includes('test') || segments.includes('tests'))
-        return true;
-    if (segments.includes('__tests__'))
-        return true;
+    // v1.0.4: Expanded exclusion list
+    const TEST_DIRS = new Set(['test', 'tests', '__tests__', '__mocks__', '__fixtures__', 'stories', 'e2e', 'cypress']);
+    for (const seg of segments) {
+        if (TEST_DIRS.has(seg))
+            return true;
+    }
     const basename = path.basename(absPath);
     if (basename.endsWith('.spec.ts') || basename.endsWith('.test.ts'))
         return true;
-    if (basename.endsWith('.e2e-spec.ts'))
+    if (basename.endsWith('.spec.tsx') || basename.endsWith('.test.tsx'))
+        return true;
+    if (basename.endsWith('.stories.ts') || basename.endsWith('.stories.tsx'))
+        return true;
+    if (basename.endsWith('.e2e-spec.ts') || basename.endsWith('.e2e.ts'))
         return true;
     return false;
 }
