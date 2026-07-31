@@ -54,9 +54,17 @@ exports.RAILS_AUTH_PATTERNS = [
     'before_action :require_moderator',
     'before_action :require_role',
     'before_action :require_permission',
-    'before_action :require_authentication', // FASP / custom
-    'before_action :require_authenticated_user', // Mastodon Api::BaseController
+    'before_action :require_authentication',
+    'before_action :require_authenticated_user',
     'before_action :require_authenticated_account',
+    // v1.0.5: Mastodon-specific patterns
+    'before_action :require_moderator_or_admin_permissions',
+    'before_action :require_staff!',
+    'before_action :require_manager!',
+    // v1.0.5: Discourse patterns
+    'before_action :requires_login',
+    'requires_login', // Discourse uses this as a bare method call
+    'before_action :requires_staff',
     // authenticate_* family (Devise)
     'before_action :authenticate_user',
     'before_action :authenticate_admin',
@@ -74,6 +82,8 @@ exports.RAILS_AUTH_PATTERNS = [
     'before_action :authorize',
     'before_action :authorize_resource',
     'before_action :load_and_authorize_resource',
+    // after_action :verify_authorized (Pundit safety net — means auth is enforced)
+    'after_action :verify_authorized',
     // HTTP Basic + CSRF API mode
     'http_basic_authenticate_with',
     'protect_from_forgery with: :null_session',
@@ -81,6 +91,9 @@ exports.RAILS_AUTH_PATTERNS = [
     'doorkeeper_authorize!',
     // Devise controllers (auth endpoints themselves)
     'devise ',
+    // v1.0.5: Constraint-based auth (Rails routing constraints)
+    'AdminConstraint',
+    'authenticate', // Devise authenticate constraint: authenticate :user do
 ];
 /**
  * Patterns that explicitly DISABLE auth — if found, the controller is
@@ -97,6 +110,10 @@ exports.RAILS_PUBLIC_PATTERNS = [
     'skip_before_action :require_authentication',
     'skip_before_action :require_authenticated_user',
     'skip_before_action :require_authenticated_account',
+    'skip_before_action :require_moderator_or_admin_permissions',
+    'skip_before_action :require_staff!',
+    'skip_before_action :require_manager!',
+    'skip_before_action :requires_login',
     'skip_before_action :authenticate_user',
     'skip_before_action :authenticate_admin',
     'skip_before_action :authenticate_account',
@@ -371,13 +388,25 @@ function hasUnskippedAuth(controllerContent, userAuthPatterns, skips) {
     // Check hardcoded patterns
     for (const p of exports.RAILS_AUTH_PATTERNS) {
         if (controllerContent.includes(p)) {
-            // Non-before_action patterns (http_basic, protect_from_forgery, devise,
-            // doorkeeper_authorize!) can't be skipped via skip_before_action
-            if (!p.startsWith('before_action')) {
+            // v1.0.5: Non-before_action patterns that can't be skipped:
+            // - http_basic_authenticate_with
+            // - protect_from_forgery with: :null_session
+            // - doorkeeper_authorize!
+            // - devise
+            // - requires_login (Discourse)
+            // - AdminConstraint (routing constraint)
+            // - authenticate (Devise constraint)
+            // - after_action :verify_authorized (Pundit safety net)
+            const NON_SKIPPABLE_PREFIXES = [
+                'http_basic', 'protect_from_forgery', 'doorkeeper', 'devise',
+                'requires_login', 'AdminConstraint', 'authenticate',
+                'after_action',
+            ];
+            const isNonSkippable = NON_SKIPPABLE_PREFIXES.some(prefix => p.startsWith(prefix));
+            if (!p.startsWith('before_action') || isNonSkippable) {
                 return true;
             }
             // Extract the symbol name from the before_action pattern
-            // e.g. 'before_action :require_user' → 'require_user'
             const symbolMatch = p.match(/before_action\s+:(\w+)/);
             if (!symbolMatch)
                 continue;

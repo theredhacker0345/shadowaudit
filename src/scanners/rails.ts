@@ -231,7 +231,7 @@ const CONCERNS_USE_REGEX = /concerns:\s*(?::(\w+)|\[([^\]]*)\]|%i\[([^\]]*)\])/;
 const USE_DOORKEEPER_REGEX = /^use_doorkeeper\b/;
 
 /** Match: redirect(...) target — used to mark routes as redirects */
-const REDIRECT_REGEX = /\bredirect(?:\s*\(|\s+)/;
+const REDIRECT_REGEX = /\bredirect(?:\s*\(|\s+|:)/;
 
 /** Match: end of block */
 const END_REGEX = /^\s*end\s*$/;
@@ -374,7 +374,9 @@ function parseRouteDeclaration(
   if (simpleMatch) {
     const method = simpleMatch[1].toUpperCase();
     const routePath = simpleMatch[3] ?? simpleMatch[4] ?? '';
-    const isRedirect = REDIRECT_REGEX.test(line);
+    // v1.0.5: Check if the route itself OR the pendingTo from with_options is a redirect
+    const pendingToVal = currentCtx(state).pendingTo;
+    const isRedirect = REDIRECT_REGEX.test(line) || (pendingToVal ? REDIRECT_REGEX.test(pendingToVal) : false);
     let rawControllerAction = extractControllerAction(line);
 
     // v0.8.1: If no explicit to: mapping, fall back to pendingTo from with_options
@@ -1018,17 +1020,35 @@ export function parseRoutesFromRuby(
       continue;
     }
 
-    // scope path: '...', module: :... do
+    // scope path: '...', module: :... do  OR  scope '/path' do
     const scopeMatch = line.match(SCOPE_REGEX);
     if (scopeMatch && /\bdo\s*$/.test(line)) {
       const newCtx = cloneContext(currentCtx(state));
-      const pathMatch = scopeMatch[1].match(/path:\s*['"]([^'"]+)['"]/);
-      const moduleMatch = scopeMatch[1].match(/module:\s*:(\w+)/);
+      const scopeArgs = scopeMatch[1];
+
+      // v1.0.5 FIX: Handle BOTH forms of scope path:
+      //   scope '/tag' do              ← bare string argument
+      //   scope path: '/tag' do        ← path: keyword argument
+      let scopePath: string | null = null;
+
+      // Try path: keyword form first
+      const pathMatch = scopeArgs.match(/path:\s*['"]([^'"]+)['"]/);
       if (pathMatch) {
-        newCtx.pathPrefix = joinPath(newCtx.pathPrefix, pathMatch[1]);
+        scopePath = pathMatch[1];
+      } else {
+        // Try bare string form: scope '/tag' do or scope "/tag" do
+        const bareMatch = scopeArgs.match(/^['"]([^'"]+)['"]/);
+        if (bareMatch) {
+          scopePath = bareMatch[1];
+        }
       }
+
+      if (scopePath) {
+        newCtx.pathPrefix = joinPath(newCtx.pathPrefix, scopePath);
+      }
+
+      const moduleMatch = scopeArgs.match(/module:\s*:(\w+)/);
       if (moduleMatch) {
-        // scope module: :name adds to module path but NOT to URL path
         newCtx.modulePath = newCtx.modulePath
           ? `${newCtx.modulePath}/${moduleMatch[1]}`
           : moduleMatch[1];
@@ -1057,9 +1077,17 @@ export function parseRoutesFromRuby(
     if (withOptionsMatch && /\bdo\s*$/.test(line)) {
       const newCtx = cloneContext(currentCtx(state));
       // v0.8.1: Extract to: 'controller#action' from with_options arguments
+      // v1.0.5: Also handle to: redirect('/path') form
       const toMatch = withOptionsMatch[1].match(/to:\s*['"]([^'"]+)['"]/);
       if (toMatch) {
         newCtx.pendingTo = toMatch[1];
+      } else {
+        // Check for redirect form: to: redirect('/path') or to: redirect { ... }
+        const redirectMatch = withOptionsMatch[1].match(/to:\s*redirect/);
+        if (redirectMatch) {
+          // Mark as redirect — pendingTo starts with 'redirect:' so isRedirect check works
+          newCtx.pendingTo = 'redirect:with_options';
+        }
       }
       // v0.9.0: Extract concerns: :name or concerns: [:a, :b] or %i[a b]
       const concernsMatch = withOptionsMatch[1].match(CONCERNS_USE_REGEX);

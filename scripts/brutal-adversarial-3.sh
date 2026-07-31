@@ -343,13 +343,12 @@ const app = express();
 app.get('/users', (req, res) => res.json({}));
 module.exports = app;
 EOF
-# When both package.json and Gemfile exist, package.json should win
-# (Express is checked first in detectFramework)
+# v1.0.5: When both package.json and Gemfile exist, Gemfile (Rails) wins
 OUT=$(node dist/index.js --dir "$WORK/t12" --format table 2>&1)
-if echo "$OUT" | grep -q "express"; then
-  pass "t12: Mixed project (package.json + Gemfile) → Express detected"
+if echo "$OUT" | grep -q "rails"; then
+  pass "t12: Mixed project (package.json + Gemfile) → Rails detected (v1.0.5: Rails wins)"
 else
-  fail "t12: Wrong framework" "express" "$(echo $OUT | grep Framework)"
+  fail "t12: Wrong framework" "rails" "$(echo $OUT | grep Framework)"
 fi
 
 # ─────────────────────────────────────────────────────────────────────

@@ -92,6 +92,34 @@ program
  * v0.8.0: Added Rails detection via Gemfile.
  */
 async function detectFramework(dir) {
+    // v1.0.5 FIX: Check for Ruby/Rails FIRST — if a Gemfile with rails exists,
+    // it's a Rails project even if package.json also exists (common for Rails
+    // apps with a JS build pipeline).
+    const gemfilePath = path.join(dir, 'Gemfile');
+    if (fs.existsSync(gemfilePath)) {
+        try {
+            const gemfile = fs.readFileSync(gemfilePath, 'utf-8').toLowerCase();
+            if (gemfile.includes("'rails'") || gemfile.includes('"rails"') || gemfile.includes('gem "rails') || gemfile.includes("gem 'rails")) {
+                return 'rails';
+            }
+        }
+        catch {
+            // ignore read errors
+        }
+    }
+    // Also check Gemfile.lock
+    const gemfileLockPath = path.join(dir, 'Gemfile.lock');
+    if (fs.existsSync(gemfileLockPath)) {
+        try {
+            const lock = fs.readFileSync(gemfileLockPath, 'utf-8');
+            if (/^rails\s+\(/m.test(lock) || /\brails\s+\(/.test(lock)) {
+                return 'rails';
+            }
+        }
+        catch {
+            // ignore
+        }
+    }
     const pkgJsonPath = path.join(dir, 'package.json');
     if (fs.existsSync(pkgJsonPath)) {
         try {
@@ -105,32 +133,6 @@ async function detectFramework(dir) {
         }
         catch {
             return 'express';
-        }
-    }
-    // v0.8.0: Rails detection via Gemfile
-    const gemfilePath = path.join(dir, 'Gemfile');
-    if (fs.existsSync(gemfilePath)) {
-        try {
-            const gemfile = fs.readFileSync(gemfilePath, 'utf-8').toLowerCase();
-            if (gemfile.includes("'rails'") || gemfile.includes('"rails"') || gemfile.includes('gem "rails') || gemfile.includes("gem 'rails")) {
-                return 'rails';
-            }
-        }
-        catch {
-            // ignore read errors
-        }
-    }
-    // Also check for Gemfile.lock (more reliable — always has the gem name in quotes)
-    const gemfileLockPath = path.join(dir, 'Gemfile.lock');
-    if (fs.existsSync(gemfileLockPath)) {
-        try {
-            const lock = fs.readFileSync(gemfileLockPath, 'utf-8');
-            if (/^rails\s+\(/m.test(lock) || /\brails\s+\(/.test(lock)) {
-                return 'rails';
-            }
-        }
-        catch {
-            // ignore
         }
     }
     const reqPath = path.join(dir, 'requirements.txt');
@@ -315,9 +317,15 @@ async function main() {
         logger_1.logger.error('--watch mode requires --spec to compare against');
         process.exit(2);
     }
-    if (!config.spec && !options.watch) {
-        logger_1.logger.warn('No spec file provided — skipping delta comparison. Use --spec to enable.');
-        process.exit(0);
+    if (!config.spec && !options.watch && !options.coverage) {
+        // v1.0.5: --coverage, --allowlist, and --format json/markdown don't need --spec
+        if (options.coverage || options.allowlist || config.format === 'json' || config.format === 'markdown') {
+            // Don't exit — let the code flow to scan-only output
+        }
+        else {
+            logger_1.logger.warn('No spec file provided — skipping delta comparison. Use --spec to enable.');
+            process.exit(0);
+        }
     }
     // v1.0.1: FIX 2 — Validate spec file BEFORE attempting comparison.
     // If spec is missing, invalid, or has no paths, exit 2 (tool error).
@@ -420,6 +428,72 @@ async function main() {
     // with json/sarif formats (impossible to read in a streaming log).
     // (Note: these checks already ran above — this block is preserved as
     // a defensive no-op marker for git blame clarity.)
+    // v1.0.5: If no spec but --format json/markdown is requested, output routes only
+    if (!config.spec && !options.watch && !options.generateSpec) {
+        if (config.format === 'json') {
+            // Output scanned routes as JSON (scan-only mode)
+            console.log = origConsoleLog;
+            const scanOutput = {
+                scanMeta: {
+                    tool: 'shadowaudit',
+                    version: package_json_1.version,
+                    timestamp: new Date().toISOString(),
+                    framework,
+                    stats: {
+                        total: scannedRoutes.filter(r => r.method !== 'USE').length,
+                        authDetected: scannedRoutes.filter(r => r.hasAuth).length,
+                        noAuth: scannedRoutes.filter(r => !r.hasAuth && r.method !== 'USE').length,
+                    },
+                },
+                scannedRoutes: scannedRoutes.filter(r => r.method !== 'USE'),
+            };
+            console.log(JSON.stringify(scanOutput, null, 2));
+            process.exit(0);
+        }
+        else if (config.format === 'markdown') {
+            console.log = origConsoleLog;
+            const lines = [];
+            lines.push('## 🔍 ShadowAudit — Route Scan (no spec)');
+            lines.push('');
+            lines.push(`**${scannedRoutes.length} routes detected** (${scannedRoutes.filter(r => r.hasAuth).length} with auth, ${scannedRoutes.filter(r => !r.hasAuth && r.method !== 'USE').length} without auth)`);
+            lines.push('');
+            lines.push('| Method | Path | File | Auth |');
+            lines.push('|--------|------|------|------|');
+            for (const r of scannedRoutes.filter(r => r.method !== 'USE').slice(0, 50)) {
+                lines.push(`| ${r.method} | \`${r.path}\` | ${r.file}:${r.line} | ${r.hasAuth ? '✅' : '❌'} |`);
+            }
+            if (scannedRoutes.length > 50) {
+                lines.push(`\n*...and ${scannedRoutes.length - 50} more routes*`);
+            }
+            console.log(lines.join('\n'));
+            process.exit(0);
+        }
+        else {
+            // Table format — show route list
+            logger_1.logger.info('');
+            logger_1.logger.info('════════════════════════════════════════════════');
+            logger_1.logger.info('  Scan-only mode (no spec — showing all detected routes)');
+            logger_1.logger.info('════════════════════════════════════════════════');
+            logger_1.logger.info('');
+            scannedRoutes.filter(r => r.method !== 'USE').forEach(r => {
+                const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
+                logger_1.logger.info(`  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`);
+            });
+            logger_1.logger.info('');
+            logger_1.logger.info(`Total: ${scannedRoutes.filter(r => r.method !== 'USE').length} routes (${scannedRoutes.filter(r => r.hasAuth).length} with auth, ${scannedRoutes.filter(r => !r.hasAuth && r.method !== 'USE').length} without auth)`);
+            // Apply allowlist if provided
+            if (allowlistPatterns.length > 0) {
+                const publicRoutes = scannedRoutes.filter(r => !r.hasAuth && matchesAllowlist(r.path));
+                if (publicRoutes.length > 0) {
+                    logger_1.logger.info('');
+                    logger_1.logger.info(`--allowlist: ${publicRoutes.length} route(s) match public patterns (downgraded)`);
+                }
+            }
+            // In table mode, always show feedback line
+            console.log('\n💬 Found a bug or want a feature? → https://github.com/darkmaster0345/shadowaudit/discussions');
+            process.exit(0);
+        }
+    }
     // v0.7.0: Extracted into a function so --watch can call it on every file-change event.
     // Returns the exit code that WOULD be used (watch mode never actually exits on findings).
     async function runComparisonAndFormat(routes, fw, isWatchIteration = false) {
