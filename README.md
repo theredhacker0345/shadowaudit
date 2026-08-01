@@ -40,7 +40,7 @@ Then review the generated spec, fill in response schemas, and use it for delta c
 Add to `.github/workflows/security.yml`:
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v1.0.0
+- uses: darkmaster0345/shadow-Audit@v1.0.5
   with:
     dir: './src'
     spec: './openapi.json'
@@ -129,13 +129,48 @@ Developers spin up quick test endpoints and forget to remove them. These **shado
 
 ## Supported Frameworks
 
-- **Express.js** ✅ (AST-based route extraction via Babel, mount prefix reconciliation, auth detection)
+- **Express.js** ✅ (AST-based route extraction via Babel, mount prefix reconciliation, 3-level deep router chain resolution, auth detection)
 - **FastAPI** ✅ (decorator-based route extraction, `Depends()` auth detection, `include_router` prefix reconciliation)
 - **Django** ✅ (`path()`/`re_path()`/`url()` extraction, DRF router support, class-based views (ModelViewSet, APIView, generics), `include()` prefix reconciliation, cross-file auth via `views.py`)
-- **Flask** ✅ (`@app.route()` / `@bp.route()` decorator extraction, `methods=` multi-method (list + tuple syntax), `@login_required` auth detection)
-- **NestJS** ✅ (`@Controller()` + `@Get()` / `@Post()` decorator extraction, `@UseGuards()` auth detection, `@Public()` override, controller prefix + method path combination)
-- **Rails** ✅ (v0.8.0+ — `config/routes.rb` block-aware parser: `namespace`, `scope`, `resources`/`resource` macros, `member`/`collection` blocks, `devise_for`, `draw(:subfile)`, cross-file auth via `before_action` with controller inheritance chain walking, concern expansion)
+- **Flask** ✅ (`@app.route()` / `@bp.route()` decorator extraction, `methods=` multi-method (list + tuple syntax), Blueprint `url_prefix` support, `@login_required` auth detection)
+- **NestJS** ✅ (`@Controller()` + `@Get()` / `@Post()` decorator extraction, `@UseGuards()` auth detection, `@Public()` override, `@Version()` API versioning, controller prefix + method path combination)
+- **Rails** ✅ (v0.8.0+ — `config/routes.rb` block-aware parser: `namespace`, `scope`, `resources`/`resource` macros, `member`/`collection` blocks, `devise_for`, `draw(:subfile)`, `concern` expansion, `with_options`, `controller:` modifier, cross-file auth via `before_action` with **controller inheritance chain walking + module-nested parent class resolution**, 25+ auth patterns including Mastodon's `require_moderator_or_admin_permissions` and Discourse's `requires_login`)
 - **Grape** ✅ (v0.9.0+ — `lib/api/*.rb` Grape API scanner: `resource`, `namespace`, `route_param`, `before` auth blocks, `mount` cross-file resolution, `prefix`/`version` support. Auto-invoked when `lib/api/` exists. Tested on GitLab: 1,017 `/api/v4/` routes detected)
+
+---
+
+## CLI Options
+
+```
+Usage: shadowaudit [options]
+
+Static API security scanner for undocumented routes
+
+Options:
+  -V, --version       output the version number
+  --dir <path>        Directory to scan (default: current directory)
+  --spec <path>       Path to OpenAPI/Swagger spec file
+  --format <type>     Output format: table, json, sarif, markdown (default: "table")
+  --fail-on <level>   Fail CI pipeline on: critical, high, info (default: "critical")
+  --framework <name>  Force framework: express, fastapi, django, flask, nestjs, rails (Grape auto-detected) (default: "auto")
+  --generate-spec     Generate OpenAPI spec from scanned routes (no comparison)
+  --diff              Show only new findings since last scan (requires --spec)
+  --concurrency <n>   Parallel file scan concurrency (default: 8, max: 64)
+  --watch             Watch for file changes and re-scan automatically (debounced 300ms, Ctrl+C to exit)
+  --reverse           Find dead spec entries (routes in spec NOT in code)
+  --coverage          Score OpenAPI spec completeness (descriptions, params, responses, security)
+  --ignore-paths <paths>  Comma-separated paths to ignore (exact, /prefix/*, or * for all)
+  --allowlist <file>  JSON file with public route patterns (downgrades CRITICAL → INFO)
+  -h, --help          display help for command
+```
+
+### Exit codes
+
+| Code | Meaning |
+|------|---------|
+| `0` | Clean scan — no findings, or findings below `--fail-on` threshold |
+| `1` | Findings found at or above `--fail-on` threshold |
+| `2` | Tool error (spec file missing/invalid, framework not detected, etc.) |
 
 ---
 
@@ -320,7 +355,7 @@ Structured JSON for CI dashboards and log aggregators:
 {
   "scanMeta": {
     "tool": "shadowaudit",
-    "version": "1.0.0",
+    "version": "1.0.5",
     "timestamp": "2026-01-15T12:00:00.000Z",
     "stats": { "total": 7, "documented": 5, "undocumented": 2, "critical": 2, "high": 0, "info": 0 }
   },
@@ -358,7 +393,7 @@ Below is the actual terminal output from an end-to-end scan. The test project ha
 ```
 [INFO] No config file found, using defaults
 ╔════════════════════════════════╗
-║     shadowaudit v1.0.0        ║
+║     shadowaudit v1.0.5        ║
 ║     API Shadow Route Scanner   ║
 ╚════════════════════════════════╝
 [INFO] Directory : /tmp/auth-test
@@ -528,7 +563,7 @@ shadowaudit/
 │   ├── shadowaudit.yml       # CI: build + test + self-scan
 │   └── deploy-docs.yml       # Docs auto-deploy to GitHub Pages
 ├── action.yml                # GitHub Marketplace Action definition
-├── ROADMAP.md                # v0.8.0 → v1.0.0 roadmap
+├── ROADMAP.md                # v1.0.5 → v1.1.0 roadmap
 ├── CONTRIBUTING.md           # How to add framework scanners
 ├── package.json
 ├── tsconfig.json

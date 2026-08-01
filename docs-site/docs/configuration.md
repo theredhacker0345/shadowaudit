@@ -148,7 +148,7 @@ The `ignore` field excludes files based on **path segments**, not globs. Any fil
 
 Test files are also automatically excluded regardless of `ignore` config.
 
-## CLI flags reference (v1.0.0)
+## CLI flags reference (v1.0.5)
 
 | Flag | Description | Default |
 |------|-------------|---------|

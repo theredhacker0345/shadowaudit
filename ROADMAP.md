@@ -1,9 +1,9 @@
 # shadowaudit Roadmap
 
-**Current version:** v0.9.0 (338 tests, 7 frameworks [Express, FastAPI, Django, Flask, NestJS, Rails, Grape], Grape API scanner, Rails concern expansion, controller inheritance walking, --watch mode, parallel scanning)
-**Next planned:** v1.0.0
+**Current version:** v1.0.5 (366 tests, 7 frameworks [Express, FastAPI, Django, Flask, NestJS, Rails, Grape], 130 gauntlet checks, 98.2% false-positive reduction on Mastodon, --reverse, --coverage, --allowlist, --ignore-paths, --watch, parallel scanning, controller inheritance walking)
+**Next planned:** v1.1.0
 
-## What's shipped (v0.1.0 → v0.9.0)
+## What's shipped (v0.1.0 → v1.0.5)
 
 | Version | Key features |
 |---------|-------------|
@@ -23,6 +23,11 @@
 | v0.8.1 | **Rails auth detection overhaul** — controller inheritance chain walking (Api::BaseController → ApplicationController), broader auth patterns (doorkeeper_authorize!, require_authentication, require_authenticated_user), controllerAction inference for member/collection blocks, singular resource pluralization. Mastodon false positives cut 48% (505→264). |
 | v0.8.2 | **Rails routing precision fixes** — `with_options to:` mapping support, `controller:` modifier (symbol + string form), improved pluralization (history→histories, policy→policies, church→churches). Mastodon false positives cut to 216 (57% total reduction from v0.8.0). |
 | v0.9.0 | **Grape API scanner (7th framework) + Rails concern expansion** — Grape: `lib/api/*.rb` parser (resource, namespace, route_param, before auth, mount cross-file resolution, prefix/version). GitLab: 1,017 `/api/v4/` routes detected. Concerns: `concern :approvable do ... end` + `concerns: :name` expansion (symbol, array, percent-i). Mastodon: 0 `unknown#unknown` remaining. |
+| v1.0.0 | **GA release** — `--reverse` (dead spec entries), `--coverage` (spec completeness scoring 0-100), `--format markdown` (PR-ready CI output), `--ignore-paths` (suppress known-good routes), NestJS `@Version()` support, Express 3-level router chain (graph-based DFS), exit code 2 for tool errors, spec validation before comparison. |
+| v1.0.1 | **Hardening patch** — Exit code 2 for all tool errors, spec validation (missing/invalid/no-paths), `--coverage` NaN guard, `--ignore-paths` flag (exact, prefix wildcard, universal), NestJS `@Version()` decorator, Express graph-based mount prefix resolution (3-level deep chains). |
+| v1.0.3 | **Flask Blueprint + Grape-only + Express array** — Flask `Blueprint(url_prefix=...)` support, Grape scanner runs without `config/routes.rb`, Express `app.get(['/path1', '/path2'], handler)` array paths, `--reverse --format json` stdout fix. |
+| v1.0.4 | **97.4% false-positive reduction** — Module-nested parent class resolution (`module Admin; class X < BaseController`), `resources :name do` regex fix (no comma form), `module:` modifier on individual resources, `--allowlist` flag (configurable public route patterns), expanded test/mock file exclusion. Mastodon: 505 → 13 CRITICAL. |
+| v1.0.5 | **98.2% false-positive reduction** — 9 new auth patterns (`require_moderator_or_admin_permissions`, `requires_login`, `after_action :verify_authorized`, `AdminConstraint`, `authenticate`), scope bare path form (`scope '/tag' do`), redirect detection in `with_options`, framework detection priority (Gemfile before package.json), `--format json` without `--spec` (scan-only mode), `--allowlist` without `--spec`. Mastodon: 505 → 9 CRITICAL (with allowlist). Auth detection: 96 → 736 routes (7.7× improvement). |
 
 ### All issues closed
 - ✅ #1 — Mount prefix reconciliation (Express, FastAPI, Django all working)
