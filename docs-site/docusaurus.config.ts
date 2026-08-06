@@ -34,12 +34,12 @@ const config: Config = {
         docs: {
           sidebarPath: './sidebars.ts',
           editUrl:
-            'https://github.com/darkmaster0345/shadow-Audit/edit/main/docs-site/',
+            'https://gitlab.com/darkmaster0345/shadowaudit/edit/main/docs-site/',
         },
         blog: {
           showReadingTime: true,
           editUrl:
-            'https://github.com/darkmaster0345/shadow-Audit/edit/main/docs-site/',
+            'https://gitlab.com/darkmaster0345/shadowaudit/edit/main/docs-site/',
         },
         theme: {
           customCss: './src/css/custom.css',
@@ -76,7 +76,7 @@ const config: Config = {
         },
         { to: '/blog', label: 'Blog', position: 'left' },
         {
-          href: 'https://github.com/darkmaster0345/shadow-Audit',
+          href: 'https://gitlab.com/darkmaster0345/shadowaudit',
           label: 'GitHub',
           position: 'right',
         },
@@ -109,9 +109,9 @@ const config: Config = {
         {
           title: 'Community',
           items: [
-            { label: 'GitHub', href: 'https://github.com/darkmaster0345/shadow-Audit' },
+            { label: 'GitHub', href: 'https://gitlab.com/darkmaster0345/shadowaudit' },
             { label: 'npm', href: 'https://www.npmjs.com/package/shadowaudit' },
-            { label: 'Contributing', href: 'https://github.com/darkmaster0345/shadow-Audit/blob/main/CONTRIBUTING.md' },
+            { label: 'Contributing', href: 'https://gitlab.com/darkmaster0345/shadowaudit/blob/main/CONTRIBUTING.md' },
           ],
         },
       ],

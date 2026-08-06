@@ -81,7 +81,7 @@ shadowaudit --fail-on info
 
 ## Is it free?
 
-**Fully free and MIT licensed.** No license keys, no rate limits, no telemetry, no phone-home. The source code is on [GitHub](https://github.com/darkmaster0345/shadow-Audit).
+**Fully free and MIT licensed.** No license keys, no rate limits, no telemetry, no phone-home. The source code is on [GitHub](https://gitlab.com/darkmaster0345/shadowaudit).
 
 If shadowaudit helps you, consider [sponsoring the project](https://github.com/sponsors/darkmaster0345) to support development.
 
@@ -118,7 +118,7 @@ The only network call is when you use the GitHub Action's PR comment bot, which 
 | Koa | JavaScript | 🚧 Planned |
 | NestJS | TypeScript | 🚧 Planned |
 
-Request a framework [here](https://github.com/darkmaster0345/shadow-Audit/issues/new?assignees=&labels=enhancement%2Cframework&template=framework_request.md).
+Request a framework [here](https://gitlab.com/darkmaster0345/shadowaudit/issues/new?assignees=&labels=enhancement%2Cframework&template=framework_request.md).
 
 ---
 
@@ -141,6 +141,6 @@ Request a framework [here](https://github.com/darkmaster0345/shadow-Audit/issues
 
 ## How do I report a bug or request a feature?
 
-- 🐛 [Report a bug](https://github.com/darkmaster0345/shadow-Audit/issues/new?template=bug_report.md)
-- ✨ [Request a feature](https://github.com/darkmaster0345/shadow-Audit/issues/new?template=feature_request.md)
-- 🚀 [Request a framework](https://github.com/darkmaster0345/shadow-Audit/issues/new?template=framework_request.md)
+- 🐛 [Report a bug](https://gitlab.com/darkmaster0345/shadowaudit/issues/new?template=bug_report.md)
+- ✨ [Request a feature](https://gitlab.com/darkmaster0345/shadowaudit/issues/new?template=feature_request.md)
+- 🚀 [Request a framework](https://gitlab.com/darkmaster0345/shadowaudit/issues/new?template=framework_request.md)

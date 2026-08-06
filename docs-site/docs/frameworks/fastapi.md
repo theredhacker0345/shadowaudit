@@ -104,6 +104,6 @@ current_user
 
 ## Known limitations
 
-- **`include_router` prefixes** — `app.include_router(router, prefix='/api/v1')` prefixes are detected but not yet applied to routes (tracked in [issue #1](https://github.com/darkmaster0345/shadow-Audit/issues/1))
+- **`include_router` prefixes** — `app.include_router(router, prefix='/api/v1')` prefixes are detected but not yet applied to routes (tracked in [issue #1](https://gitlab.com/darkmaster0345/shadowaudit/issues/1))
 - **`@app.api_route()` multi-method decorator** — not yet supported (regex only matches single-method decorators)
 - **`APIRouter(prefix='/api/v1')`** — constructor prefix not yet reconciled

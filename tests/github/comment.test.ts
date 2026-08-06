@@ -126,6 +126,6 @@ describe('buildCommentBody', () => {
     const body = buildCommentBody(result);
 
     expect(body).toContain('shadowaudit');
-    expect(body).toContain('github.com/darkmaster0345/shadow-Audit');
+    expect(body).toContain('gitlab.com/darkmaster0345/shadowaudit');
   });
 });

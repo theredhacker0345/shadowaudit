@@ -174,16 +174,26 @@ async function main(): Promise<void> {
 
   const config: Config = await loadConfig(cliFlags);
 
+  // v1.0.6: ASCII art logo — shown on every scan (table format only)
+  const showLogo = !isMachineReadable;
+  if (showLogo) {
+    console.log('\n\x1b[38;5;196m  ███████ ███   ██ ███████ ███████  ██████  ██    ██ ███   ██\x1b[0m');
+    console.log('\x1b[38;5;202m  ██      ████  ██ ██      ██      ██    ██ ██    ██ ████  ██\x1b[0m');
+    console.log('\x1b[38;5;208m  █████   ██ ██ ██ █████   █████   ██    ██ ██    ██ ██ ██ ██\x1b[0m');
+    console.log('\x1b[38;5;214m  ██      ██  ████ ██      ██      ██    ██ ██    ██ ██  ████\x1b[0m');
+    console.log('\x1b[38;5;220m  ███████ ██   ███ ███████ ███████  ██████   ██████  ██   ███\x1b[0m');
+    console.log('\x1b[90m                                               v' + PKG_VERSION + '\x1b[0m');
+    console.log('\x1b[90m  ─────────────────────────────────────────────────────────\x1b[0m');
+  }
+
   // Handle unknown framework (auto-detection failed) now that config is loaded.
   if (framework === 'unknown') {
-    console.log('╔════════════════════════════════╗');
-    console.log(`║     shadowaudit v${PKG_VERSION.padEnd(13)}║`);
-    console.log('║     API Shadow Route Scanner   ║');
-    console.log('╚════════════════════════════════╝');
-    logger.error(
-      'Could not auto-detect framework. Use --framework express|fastapi|django|flask|nestjs|rails',
-    );
-    logger.error('Exit code 2: tool error (framework not detected)');
+    if (showLogo) {
+      logger.error(
+        'Could not auto-detect framework. Use --framework express|fastapi|django|flask|nestjs|rails',
+      );
+      logger.error('Exit code 2: tool error (framework not detected)');
+    }
     process.exit(2);
   }
 
@@ -194,11 +204,7 @@ async function main(): Promise<void> {
       ? `${framework} (auto-detected)`
       : framework;
 
-  console.log('╔════════════════════════════════╗');
-  console.log(`║     shadowaudit v${PKG_VERSION.padEnd(13)}║`);
-  console.log('║     API Shadow Route Scanner   ║');
-  console.log('╚════════════════════════════════╝');
-
+  // v1.0.6: ASCII logo already shown above — no duplicate box
   logger.info(`Directory : ${config.dir}`);
   logger.info(`Spec file : ${config.spec ?? 'not provided'}`);
   logger.info(`Format    : ${config.format}`);
@@ -472,7 +478,7 @@ async function main(): Promise<void> {
       }
 
       // In table mode, always show feedback line
-      console.log('\n💬 Found a bug or want a feature? → https://github.com/darkmaster0345/shadowaudit/discussions');
+      console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/darkmaster0345/shadowaudit/discussions');
       process.exit(0);
     }
   }
@@ -534,7 +540,7 @@ async function main(): Promise<void> {
       // If only --coverage was requested (no --reverse, no normal scan), exit
       if (options.coverage && !options.reverse && !options.diff) {
         if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
-          console.log('\n💬 Found a bug or want a feature? → https://github.com/darkmaster0345/shadowaudit/discussions');
+          console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/darkmaster0345/shadowaudit/discussions');
         }
         process.exit(0);
       }
@@ -585,7 +591,7 @@ async function main(): Promise<void> {
         }, null, 2);
         console.log(reverseOutput);
       } else if (config.format !== 'markdown' && config.format !== 'sarif') {
-        console.log('\n💬 Found a bug or want a feature? → https://github.com/darkmaster0345/shadowaudit/discussions');
+        console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/darkmaster0345/shadowaudit/discussions');
       }
 
       process.exit(reverseResult.deadSpecEntries.length > 0 ? 1 : 0);
@@ -778,7 +784,7 @@ async function main(): Promise<void> {
 
   // v1.0.2: Feedback line — printed after all output, only in table format
   if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
-    console.log('\n💬 Found a bug or want a feature? → https://github.com/darkmaster0345/shadowaudit/discussions');
+    console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/darkmaster0345/shadowaudit/discussions');
   }
 
   process.exit(initialExitCode);

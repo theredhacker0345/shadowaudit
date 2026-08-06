@@ -84,6 +84,6 @@ shadowaudit detects auth middleware by:
 
 ## Known limitations
 
-- **Dynamic route mounting** — `router.use(route.path, route.route)` inside a `forEach` loop is not yet supported (tracked in [issue #1](https://github.com/darkmaster0345/shadow-Audit/issues/1))
+- **Dynamic route mounting** — `router.use(route.path, route.route)` inside a `forEach` loop is not yet supported (tracked in [issue #1](https://gitlab.com/darkmaster0345/shadowaudit/issues/1))
 - **Computed access** — `app['get']('/path', handler)` is not detected (must use identifier property access)
 - **Template literal paths** — `` app.get(`/path`, handler) `` is not detected (must use string literals)

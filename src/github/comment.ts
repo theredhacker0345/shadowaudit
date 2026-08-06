@@ -91,7 +91,7 @@ export function buildCommentBody(result: ComparisonResult): string {
   // Footer (always present)
   lines.push('---');
   lines.push(
-    '*Powered by [shadowaudit](https://github.com/darkmaster0345/shadow-Audit) — static API security scanner*',
+    '*Powered by [shadowaudit](https://gitlab.com/darkmaster0345/shadowaudit) — static API security scanner*',
   );
 
   return lines.join('\n');
