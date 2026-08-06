@@ -43,13 +43,13 @@
     "url": "https://github.com/darkmaster0345"
   },
   "license": "MIT",
-  "homepage": "https://gitlab.com/darkmaster0345/shadowaudit#readme",
+  "homepage": "https://gitlab.com/theredhacker0345/shadowaudit#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://gitlab.com/darkmaster0345/shadowaudit.git"
+    "url": "git+https://gitlab.com/theredhacker0345/shadowaudit.git"
   },
   "bugs": {
-    "url": "https://gitlab.com/darkmaster0345/shadowaudit/issues"
+    "url": "https://gitlab.com/theredhacker0345/shadowaudit/issues"
   },
   "engines": {
     "node": ">=18.0.0"

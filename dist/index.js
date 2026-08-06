@@ -211,22 +211,7 @@ async function main() {
         console.log = (...args) => console.error(...args);
     }
     const config = await (0, config_1.loadConfig)(cliFlags);
-    // v1.0.7: ASCII art logo — simple, bold, readable
     const showLogo = !isMachineReadable;
-    if (showLogo) {
-        const red = '\x1b[91m';
-        const grn = '\x1b[90m';
-        const rst = '\x1b[0m';
-        console.log('');
-        console.log(` ${red}  ____             _        _         ${rst}`);
-        console.log(` ${red} / ___| _ __   ___| | _____| |_ _   _ ${rst}`);
-        console.log(` ${red} \\___ \\| '_ \\ / _ \\ |/ / _ \\ __| | | |${rst}`);
-        console.log(` ${red}  ___) | |_) |  __/   <  __/ |_| |_| |${rst}`);
-        console.log(` ${red} |____/| .__/ \\___|_|\\_\\___|\\__|\\__, |${rst}`);
-        console.log(` ${red}       |_|                      |___/ ${rst}`);
-        console.log(` ${grn}              v${package_json_1.version} — API Shadow Route Scanner${rst}`);
-        console.log(` ${grn}  ───────────────────────────────────────${rst}`);
-    }
     // Handle unknown framework (auto-detection failed) now that config is loaded.
     if (framework === 'unknown') {
         if (showLogo) {
@@ -240,7 +225,9 @@ async function main() {
     const frameworkDisplay = options.framework === undefined
         ? `${framework} (auto-detected)`
         : framework;
-    // v1.0.6: ASCII logo already shown above — no duplicate box
+    if (showLogo) {
+        logger_1.logger.info(`shadowaudit v${package_json_1.version}`);
+    }
     logger_1.logger.info(`Directory : ${config.dir}`);
     logger_1.logger.info(`Spec file : ${config.spec ?? 'not provided'}`);
     logger_1.logger.info(`Format    : ${config.format}`);
@@ -501,7 +488,7 @@ async function main() {
                 }
             }
             // In table mode, always show feedback line
-            console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/darkmaster0345/shadowaudit/discussions');
+            console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
             process.exit(0);
         }
     }
@@ -553,7 +540,7 @@ async function main() {
             // If only --coverage was requested (no --reverse, no normal scan), exit
             if (options.coverage && !options.reverse && !options.diff) {
                 if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
-                    console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/darkmaster0345/shadowaudit/discussions');
+                    console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
                 }
                 process.exit(0);
             }
@@ -601,7 +588,7 @@ async function main() {
                 console.log(reverseOutput);
             }
             else if (config.format !== 'markdown' && config.format !== 'sarif') {
-                console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/darkmaster0345/shadowaudit/discussions');
+                console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
             }
             process.exit(reverseResult.deadSpecEntries.length > 0 ? 1 : 0);
         }
@@ -771,7 +758,7 @@ async function main() {
     }
     // v1.0.2: Feedback line — printed after all output, only in table format
     if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
-        console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/darkmaster0345/shadowaudit/discussions');
+        console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
     }
     process.exit(initialExitCode);
 }

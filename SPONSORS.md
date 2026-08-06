@@ -41,8 +41,8 @@ Sponsorship helps cover:
 
 ## Other ways to support
 
-- ⭐ Star the [repo](https://gitlab.com/darkmaster0345/shadowaudit)
-- 🐛 Report bugs via [GitHub Issues](https://gitlab.com/darkmaster0345/shadowaudit/issues)
+- ⭐ Star the [repo](https://gitlab.com/theredhacker0345/shadowaudit)
+- 🐛 Report bugs via [GitHub Issues](https://gitlab.com/theredhacker0345/shadowaudit/issues)
 - 📢 Share shadowaudit with your team
 - 📝 Write a blog post or tweet about finding shadow routes
 - 🛠️ Contribute code — see [CONTRIBUTING.md](CONTRIBUTING.md)

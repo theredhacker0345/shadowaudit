@@ -58,7 +58,7 @@ function buildCommentBody(result) {
     }
     // Footer (always present)
     lines.push('---');
-    lines.push('*Powered by [shadowaudit](https://gitlab.com/darkmaster0345/shadowaudit) — static API security scanner*');
+    lines.push('*Powered by [shadowaudit](https://gitlab.com/theredhacker0345/shadowaudit) — static API security scanner*');
     return lines.join('\n');
 }
 /**

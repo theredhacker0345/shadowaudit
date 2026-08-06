@@ -8,12 +8,12 @@ const config: Config = {
   favicon: 'img/favicon.svg',
 
   // Set the production url of your site here
-  url: 'https://darkmaster0345.github.io',
+  url: 'https://theredhacker0345.gitlab.io',
   // Set the /<baseUrl>/ pathname under which your site is served
   baseUrl: '/shadow-Audit/',
 
   // GitHub pages deployment config
-  organizationName: 'darkmaster0345',
+  organizationName: 'theredhacker0345',
   projectName: 'shadow-Audit',
 
   onBrokenLinks: 'throw',
@@ -34,12 +34,12 @@ const config: Config = {
         docs: {
           sidebarPath: './sidebars.ts',
           editUrl:
-            'https://gitlab.com/darkmaster0345/shadowaudit/edit/main/docs-site/',
+            'https://gitlab.com/theredhacker0345/shadowaudit/edit/main/docs-site/',
         },
         blog: {
           showReadingTime: true,
           editUrl:
-            'https://gitlab.com/darkmaster0345/shadowaudit/edit/main/docs-site/',
+            'https://gitlab.com/theredhacker0345/shadowaudit/edit/main/docs-site/',
         },
         theme: {
           customCss: './src/css/custom.css',
@@ -76,7 +76,7 @@ const config: Config = {
         },
         { to: '/blog', label: 'Blog', position: 'left' },
         {
-          href: 'https://gitlab.com/darkmaster0345/shadowaudit',
+          href: 'https://gitlab.com/theredhacker0345/shadowaudit',
           label: 'GitHub',
           position: 'right',
         },
@@ -109,9 +109,9 @@ const config: Config = {
         {
           title: 'Community',
           items: [
-            { label: 'GitHub', href: 'https://gitlab.com/darkmaster0345/shadowaudit' },
+            { label: 'GitHub', href: 'https://gitlab.com/theredhacker0345/shadowaudit' },
             { label: 'npm', href: 'https://www.npmjs.com/package/shadowaudit' },
-            { label: 'Contributing', href: 'https://gitlab.com/darkmaster0345/shadowaudit/blob/main/CONTRIBUTING.md' },
+            { label: 'Contributing', href: 'https://gitlab.com/theredhacker0345/shadowaudit/blob/main/CONTRIBUTING.md' },
           ],
         },
       ],

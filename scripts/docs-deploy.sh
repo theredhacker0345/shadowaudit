@@ -26,7 +26,7 @@ echo "✓ Built to docs-site/build/"
 # Step 2: Get project ID from GitLab API
 echo "2. Fetching GitLab project ID..."
 PROJECT_ID=$(curl -s --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
-  "https://gitlab.com/api/v4/projects/darkmaster0345%2Fshadowaudit" \
+  "https://gitlab.com/api/v4/projects/theredhacker0345%2Fshadowaudit" \
   | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
 echo "✓ Project ID: ${PROJECT_ID}"
 
@@ -49,5 +49,5 @@ echo ""
 echo "If GitLab Pages didn't work (needs verification), use Vercel instead:"
 echo "  cd docs-site && npx vercel --prod"
 echo ""
-echo "Your docs will be at: https://darkmaster0345.gitlab.io/shadowaudit"
+echo "Your docs will be at: https://theredhacker0345.gitlab.io/shadowaudit"
 echo "Or on Vercel: https://shadowaudit.vercel.app"

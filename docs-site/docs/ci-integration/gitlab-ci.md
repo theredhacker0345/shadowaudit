@@ -22,8 +22,8 @@ shadowaudit will provide a GitLab CI template that:
 
 ## Track progress
 
-- ⭐ Star the [repo](https://gitlab.com/darkmaster0345/shadowaudit) to get notified
-- 🛠️ See [CONTRIBUTING.md](https://gitlab.com/darkmaster0345/shadowaudit/blob/main/CONTRIBUTING.md) if you'd like to contribute the GitLab CI template
+- ⭐ Star the [repo](https://gitlab.com/theredhacker0345/shadowaudit) to get notified
+- 🛠️ See [CONTRIBUTING.md](https://gitlab.com/theredhacker0345/shadowaudit/blob/main/CONTRIBUTING.md) if you'd like to contribute the GitLab CI template
 
 ## Workaround: manual script
 

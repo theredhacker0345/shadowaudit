@@ -65,7 +65,7 @@ export default function Home(): React.JSX.Element {
             </Link>
             <Link
               className="heroButtonSecondary"
-              to="https://gitlab.com/darkmaster0345/shadowaudit"
+              to="https://gitlab.com/theredhacker0345/shadowaudit"
             >
               ★ Star on GitHub
             </Link>

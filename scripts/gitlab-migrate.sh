@@ -13,7 +13,7 @@
 set -e
 
 GITLAB_TOKEN="glpat-AIIHuMSjtpu3nUFWbxqR4GM6MQpvOJEKdTpqbGI4aA8.01.171ocnybp"
-GITLAB_URL="https://oauth2:${GITLAB_TOKEN}@gitlab.com/darkmaster0345/shadowaudit.git"
+GITLAB_URL="https://oauth2:${GITLAB_TOKEN}@gitlab.com/theredhacker0345/shadowaudit.git"
 
 echo "=== shadowaudit GitLab Migration ==="
 echo ""
@@ -35,7 +35,7 @@ git push origin --tags
 echo ""
 echo "✓ Migration complete!"
 echo ""
-echo "Your repo is now at: https://gitlab.com/darkmaster0345/shadowaudit"
+echo "Your repo is now at: https://gitlab.com/theredhacker0345/shadowaudit"
 echo ""
 echo "=== Next steps ==="
 echo "1. Update npm package.json repository URL (already done in code)"

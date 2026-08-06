@@ -5,11 +5,11 @@
 [![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-Available-brightgreen?logo=github)](https://github.com/marketplace/actions/shadow-audit)
 [![npm version](https://badge.fury.io/js/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
 [![npm downloads](https://img.shields.io/npm/dt/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
-[![CI](https://gitlab.com/darkmaster0345/shadowaudit/actions/workflows/shadowaudit.yml/badge.svg)](https://gitlab.com/darkmaster0345/shadowaudit/actions)
+[![pipeline status](https://gitlab.com/theredhacker0345/shadowaudit/badges/main/pipeline.svg)](https://gitlab.com/theredhacker0345/shadowaudit/-/pipelines)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org/)
 
-🌐 **[Documentation & Demo →](https://darkmaster0345.gitlab.io/shadowaudit/)** · 🛒 **[GitHub Marketplace →](https://github.com/marketplace/actions/shadow-audit)**
+🌐 **[Documentation & Demo →](https://theredhacker0345.gitlab.io/shadowaudit/)** · 🛒 **[GitHub Marketplace →](https://github.com/marketplace/actions/shadow-audit)**
 
 ## Installation
 
@@ -174,20 +174,6 @@ Options:
 
 ---
 
-## Installation
-
-```bash
-npm install -g shadowaudit
-```
-
-Or use it locally in your project:
-
-```bash
-npm install --save-dev shadowaudit
-```
-
----
-
 ## Quick Start
 
 ```bash
@@ -211,27 +197,6 @@ shadowaudit --dir ./src --spec ./openapi.json --format sarif > results.sarif
 ```
 
 ---
-
-## CLI Options
-
-```
-Usage: shadowaudit [options]
-
-Static API security scanner for undocumented routes
-
-Options:
-  -V, --version       output the version number
-  --dir <path>        Directory to scan (default: current directory)
-  --spec <path>       Path to OpenAPI/Swagger spec file
-  --format <type>     Output format: table, json, sarif (default: "table")
-  --fail-on <level>   Fail CI pipeline on: critical, high, info (default: "critical")
-  --framework <name>  Force framework: express, fastapi, django, flask, nestjs, rails (Grape auto-detected) (default: "auto")
-  --generate-spec     Generate OpenAPI spec from scanned routes (no comparison)
-  --diff              Show only new findings since last scan (requires --spec)
-  --concurrency <n>   Parallel file scan concurrency (default: 8, max: 64)  [v0.7.0+]
-  --watch             Watch for file changes and re-scan automatically  [v0.7.0+]
-  -h, --help          display help for command
-```
 
 ### `--diff` mode (v0.6.0+)
 
@@ -287,20 +252,6 @@ Don't have an OpenAPI spec? Generate one from your code:
 ```bash
 shadowaudit --dir ./src --framework express --generate-spec > openapi.json
 ```
-
-### Exit codes
-
-| Condition | Exit code |
-|-----------|-----------|
-| No findings | `0` |
-| Findings below `--fail-on` threshold | `0` |
-| Findings at or above `--fail-on` threshold | `1` |
-
-| `--fail-on` value | Fails when |
-|-------------------|------------|
-| `critical` (default) | Any CRITICAL finding |
-| `high` | Any CRITICAL or HIGH finding |
-| `info` | Any finding at all |
 
 ---
 
@@ -392,10 +343,7 @@ Below is the actual terminal output from an end-to-end scan. The test project ha
 
 ```
 [INFO] No config file found, using defaults
-╔════════════════════════════════╗
-║     shadowaudit v1.0.5        ║
-║     API Shadow Route Scanner   ║
-╚════════════════════════════════╝
+[INFO] shadowaudit v1.0.5
 [INFO] Directory : /tmp/auth-test
 [INFO] Spec file : /tmp/auth-test/openapi.json
 [INFO] Format    : table
@@ -499,6 +447,22 @@ jobs:
         run: npx shadowaudit --dir ./src --spec ./openapi.json --fail-on critical
 ```
 
+### GitLab CI
+
+```yaml
+# .gitlab-ci.yml
+shadowaudit:
+  image: node:20
+  script:
+    - npm ci
+    - npx shadowaudit --dir ./src --spec ./openapi.json --format json > shadowaudit.json
+    - npx shadowaudit --dir ./src --spec ./openapi.json --fail-on critical
+  artifacts:
+    paths:
+      - shadowaudit.json
+    when: always
+```
+
 ### Pre-commit hook
 
 ```bash
@@ -538,17 +502,27 @@ shadowaudit/
 │   │   └── comment.ts        # PR comment bot
 │   └── utils/
 │       └── logger.ts         # Colored console output
-├── tests/                    # 139 tests across 16 files
+├── tests/                    # 366 tests across 24 files
 │   ├── config.test.ts
 │   ├── comparator.test.ts
 │   ├── diff.test.ts
+│   ├── hardening.test.ts
+│   ├── placeholder.test.ts
+│   ├── v1-features.test.ts
+│   ├── watch.test.ts
 │   ├── scanners/
 │   │   ├── express.test.ts
 │   │   ├── fastapi.test.ts
 │   │   ├── django.test.ts
 │   │   ├── django-cbv.test.ts
 │   │   ├── flask.test.ts
-│   │   └── auth.test.ts
+│   │   ├── nestjs.test.ts
+│   │   ├── rails.test.ts
+│   │   ├── rails-concerns.test.ts
+│   │   ├── rails-resource.test.ts
+│   │   ├── grape.test.ts
+│   │   ├── auth.test.ts
+│   │   └── parallel.test.ts
 │   ├── parsers/
 │   │   └── spec.test.ts
 │   ├── generators/
@@ -559,9 +533,10 @@ shadowaudit/
 │   └── github/
 │       └── comment.test.ts
 ├── docs-site/                # Docusaurus v3 documentation site
-├── .github/workflows/
-│   ├── shadowaudit.yml       # CI: build + test + self-scan
-│   └── deploy-docs.yml       # Docs auto-deploy to GitHub Pages
+├── scripts/                  # Migration + deployment helpers
+│   ├── prepublish-check.ts
+│   ├── gitlab-migrate.sh
+│   └── docs-deploy.sh
 ├── action.yml                # GitHub Marketplace Action definition
 ├── ROADMAP.md                # v1.0.5 → v1.1.0 roadmap
 ├── CONTRIBUTING.md           # How to add framework scanners
@@ -582,7 +557,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (139 tests across 16 test files)
+# Run tests (366 tests across 24 test files)
 npm test
 
 # Run in dev mode

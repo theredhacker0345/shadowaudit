@@ -155,7 +155,7 @@ For each route, `shadowaudit` scans:
 ### Known Limitations
 
 - **Auth in comments** is still detected (static analysis can't distinguish code from comments without a full AST walk). False positives are intentionally preferred over false negatives for security scanning.
-- **Cross-file auth detection** (Django): auth declared in `views.py` is not detected when scanning `urls.py`. This is a known limitation — see [issue #4](https://gitlab.com/darkmaster0345/shadowaudit/issues/4).
+- **Cross-file auth detection** (Django): auth declared in `views.py` is not detected when scanning `urls.py`. This is a known limitation — see [issue #4](https://gitlab.com/theredhacker0345/shadowaudit/issues/4).
 
 ---
 
@@ -348,7 +348,7 @@ When running as a GitHub Action, `shadowaudit` reads config from `INPUT_*` envir
 | `INPUT_POST_COMMENT` | Post PR comment? (`true`/`false`) |
 | `INPUT_GITHUB-TOKEN` | GitHub token for PR comments |
 
-See the [GitHub Action documentation](https://gitlab.com/darkmaster0345/shadowaudit#github-action) for action-specific usage.
+See the [GitHub Action documentation](https://gitlab.com/theredhacker0345/shadowaudit#github-action) for action-specific usage.
 
 ---
 
@@ -385,5 +385,5 @@ If a route has auth but `shadowaudit` reports it as `hasAuth: false`:
 ## See Also
 
 - [README](../README.md) — Quick start and overview
-- [GitHub Issues](https://gitlab.com/darkmaster0345/shadowaudit/issues) — Roadmap and known limitations
+- [GitHub Issues](https://gitlab.com/theredhacker0345/shadowaudit/issues) — Roadmap and known limitations
 - [npm Package](https://www.npmjs.com/package/shadowaudit) — Published versions

@@ -15,7 +15,7 @@ This guide covers:
 
 ```bash
 # Clone the repo
-git clone https://gitlab.com/darkmaster0345/shadowaudit.git
+git clone https://gitlab.com/theredhacker0345/shadowaudit.git
 cd shadow-Audit
 
 # Install dependencies
