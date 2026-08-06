@@ -1,9 +1,11 @@
 # GitLab CI configuration for shadowaudit
 # Deploys the Docusaurus docs site to GitLab Pages
 # Pages URL: https://theredhacker0345.gitlab.io/shadowaudit/
+#
+# Uses the 'shell' executor — runs directly on the registered runner host
+# (no Docker needed). This works with our self-registered sandbox runner.
 
 pages:
-  image: node:20
   stage: deploy
   script:
     - cd docs-site
@@ -19,3 +21,5 @@ pages:
   environment:
     name: pages
     url: https://theredhacker0345.gitlab.io/shadowaudit/
+  tags:
+    - sandbox
