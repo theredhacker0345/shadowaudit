@@ -1,0 +1,49 @@
+name: 'shadow-audit'
+description: 'Static API security scanner — detects undocumented and unauthenticated routes before they reach production'
+author: 'Ubaid ur Rehman'
+
+branding:
+  icon: 'shield'
+  color: 'red'
+
+inputs:
+  dir:
+    description: 'Directory to scan'
+    required: false
+    default: '.'
+  spec:
+    description: 'Path to OpenAPI/Swagger spec file'
+    required: false
+    default: ''
+  format:
+    description: 'Output format: table, json, sarif'
+    required: false
+    default: 'table'
+  fail-on:
+    description: 'Fail on: critical, high, info'
+    required: false
+    default: 'critical'
+  framework:
+    description: 'Framework: express, fastapi, django, auto'
+    required: false
+    default: 'auto'
+  post-comment:
+    description: 'Post findings as PR comment (true/false)'
+    required: false
+    default: 'true'
+  github-token:
+    description: 'GitHub token for PR comments'
+    required: false
+    default: '${{ github.token }}'
+
+outputs:
+  findings-count:
+    description: 'Total number of findings'
+  critical-count:
+    description: 'Number of critical findings'
+  high-count:
+    description: 'Number of high findings'
+
+runs:
+  using: 'node20'
+  main: 'dist/action.js'

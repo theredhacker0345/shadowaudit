@@ -2,13 +2,14 @@
 
 > Static API security scanner — finds undocumented and unauthenticated routes before they reach production
 
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-Available-brightgreen?logo=github)](https://github.com/marketplace/actions/shadow-audit)
 [![npm version](https://badge.fury.io/js/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
 [![npm downloads](https://img.shields.io/npm/dt/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
 [![pipeline status](https://gitlab.com/theredhacker0345/shadowaudit/badges/main/pipeline.svg)](https://gitlab.com/theredhacker0345/shadowaudit/-/pipelines)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org/)
 
-🌐 **[Documentation & Demo →](https://theredhacker0345.gitlab.io/shadowaudit/)** · 📦 **[npm package →](https://www.npmjs.com/package/shadowaudit)**
+🌐 **[Documentation & Demo →](https://theredhacker0345.gitlab.io/shadowaudit/)** · 🛒 **[GitHub Marketplace →](https://github.com/marketplace/actions/shadow-audit)**
 
 ## Installation
 
@@ -34,16 +35,16 @@ shadowaudit --dir ./src --framework express --generate-spec > openapi.json
 
 Then review the generated spec, fill in response schemas, and use it for delta comparison.
 
-### GitLab CI
+### GitHub Action
 
-Add to `.gitlab-ci.yml`:
+Add to `.github/workflows/security.yml`:
 
 ```yaml
-shadowaudit:
-  image: node:20
-  script:
-    - npm ci
-    - npx shadowaudit --dir ./src --spec ./openapi.json --fail-on critical
+- uses: darkmaster0345/shadow-Audit@v1.0.5
+  with:
+    dir: './src'
+    spec: './openapi.json'
+    fail-on: 'critical'
 ```
 
 ## Real-World Testing
@@ -191,7 +192,7 @@ shadowaudit --dir ./src --framework express --generate-spec > openapi.json
 # Output as JSON (pipe to jq for CI integrations)
 shadowaudit --dir ./src --spec ./openapi.json --format json | jq '.findings | length'
 
-# Output as SARIF 2.1.0 (industry-standard security format)
+# Output as SARIF 2.1.0 (for GitHub Code Scanning)
 shadowaudit --dir ./src --spec ./openapi.json --format sarif > results.sarif
 ```
 
@@ -212,7 +213,7 @@ shadowaudit --dir ./src --spec ./openapi.json --diff
 - Cache stored at `.shadowaudit-cache.json` (auto-added to `.gitignore`)
 - Resolved findings shown as green ✓ section
 - Exit code based on NEW findings only (pre-existing findings don't fail CI)
-- For CI: use `actions/cache` (GitHub Actions) or `cache:` key (GitLab CI) to persist `.shadowaudit-cache.json` between runs
+- For GitHub Actions: use `actions/cache` to persist `.shadowaudit-cache.json` between runs
 
 ### `--watch` mode (v0.7.0+)
 
@@ -422,6 +423,30 @@ In the terminal, severity cells are color-coded:
 
 ## CI/CD Integration
 
+### GitHub Actions
+
+```yaml
+name: Security Scan
+on: [pull_request]
+
+jobs:
+  shadowaudit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: npx shadowaudit --dir ./src --spec ./openapi.json --format sarif > shadowaudit.sarif
+        continue-on-error: true
+      - uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: shadowaudit.sarif
+      - name: Fail on critical
+        run: npx shadowaudit --dir ./src --spec ./openapi.json --fail-on critical
+```
+
 ### GitLab CI
 
 ```yaml
@@ -438,14 +463,6 @@ shadowaudit:
     when: always
 ```
 
-### Generic CI (any system)
-
-```bash
-npx shadowaudit --dir ./src --spec ./openapi.json --fail-on critical
-```
-
-Exit code 0 = clean, 1 = findings at/above threshold, 2 = tool error.
-
 ### Pre-commit hook
 
 ```bash
@@ -461,6 +478,7 @@ shadowaudit --dir ./src --spec ./openapi.json --fail-on critical
 shadowaudit/
 ├── src/
 │   ├── index.ts              # CLI entry point
+│   ├── action.ts             # GitHub Action entry point
 │   ├── config.ts             # cosmiconfig loader (CLI flags + .shadowaudit.yml)
 │   ├── comparator.ts         # Delta comparator (route diffing + severity scoring)
 │   ├── diff.ts               # --diff mode (local cache + new/resolved detection)
@@ -480,6 +498,8 @@ shadowaudit/
 │   │   └── index.ts          # Formatter dispatcher
 │   ├── generators/
 │   │   └── spec.ts           # Auto-spec generation (--generate-spec)
+│   ├── github/
+│   │   └── comment.ts        # PR comment bot
 │   └── utils/
 │       └── logger.ts         # Colored console output
 ├── tests/                    # 366 tests across 24 files
@@ -510,10 +530,14 @@ shadowaudit/
 │   ├── formatters/
 │   │   ├── table.test.ts
 │   │   └── sarif.test.ts
+│   └── github/
+│       └── comment.test.ts
 ├── docs-site/                # Docusaurus v3 documentation site
-├── scripts/                  # Deployment helpers
+├── scripts/                  # Migration + deployment helpers
 │   ├── prepublish-check.ts
+│   ├── gitlab-migrate.sh
 │   └── docs-deploy.sh
+├── action.yml                # GitHub Marketplace Action definition
 ├── ROADMAP.md                # v1.0.5 → v1.1.0 roadmap
 ├── CONTRIBUTING.md           # How to add framework scanners
 ├── package.json
@@ -561,7 +585,11 @@ npm run lint
 
 ## Privacy & Network Access
 
-shadowaudit runs entirely locally — it reads your source files and OpenAPI spec on disk. **No code is uploaded, no telemetry is sent, no phone-home.** No network calls are made at all — the tool is fully offline.
+shadowaudit runs entirely locally — it reads your source files and OpenAPI spec on disk. **No code is uploaded, no telemetry is sent, no phone-home.**
+
+The **only** network call is when using the GitHub Action's PR comment bot (`post-comment: 'true'`), which posts the findings summary to the GitHub API (`api.github.com`) using `github.token`. This is the standard GitHub Actions pattern and uses your repo's own token — no external servers are contacted.
+
+**[Socket.dev audit](https://socket.dev/npm/package/shadowaudit):** ✅ Vulnerability 100/100 · ✅ Quality 100/100 · ✅ License 100/100
 
 ---
 

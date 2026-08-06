@@ -249,6 +249,19 @@ The Rails scanner has been tested against the **Mastodon** codebase (50k stars, 
 
 ## CI integration
 
+### GitHub Actions
+
+```yaml
+- uses: darkmaster0345/shadow-Audit@v1.0.5
+  with:
+    dir: '.'
+    spec: './openapi.json'
+    framework: 'rails'
+    fail-on: 'critical'
+```
+
+### GitLab CI
+
 ```yaml
 # .gitlab-ci.yml
 shadowaudit:

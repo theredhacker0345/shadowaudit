@@ -1,0 +1,21 @@
+# GitLab CI configuration for shadowaudit
+# Deploys the Docusaurus docs site to GitLab Pages
+# Pages URL: https://theredhacker0345.gitlab.io/shadowaudit/
+
+pages:
+  image: node:20
+  stage: deploy
+  script:
+    - cd docs-site
+    - npm ci
+    - npm run build
+    - mv build ../public
+  artifacts:
+    paths:
+      - public
+    expire_in: 1 week
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  environment:
+    name: pages
+    url: https://theredhacker0345.gitlab.io/shadowaudit/

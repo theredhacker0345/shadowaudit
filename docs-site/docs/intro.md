@@ -59,8 +59,8 @@ shadowaudit runs in your CI pipeline, on every PR, before merge.
 - **Controller inheritance walking** — Rails: walks Admin::BaseController → ApplicationController chain (module-nested resolution)
 - **Grape API scanner** — Parses `lib/api/*.rb` files (GitLab's 1,017 `/api/v4/` routes detected)
 - **Concern expansion** — Rails `concern :approvable do ... end` + `concerns: :name` fully expanded
-- **SARIF 2.1.0** — Industry-standard security format (Azure DevOps, SonarQube, etc.)
-- **GitLab CI ready** — Drop-in `.gitlab-ci.yml` snippet, no extra setup
+- **SARIF 2.1.0** — Native GitHub Security tab integration
+- **GitHub Action** — Published to GitHub Marketplace with PR comment bot
 - **Django class-based views** — ModelViewSet, APIView, DRF generics (v0.6.0+)
 - **NestJS scanner** — @Controller + @Get/@Post decorators, @UseGuards, @Public() override, @Version() (v0.7.0+)
 - **Rails scanner** — config/routes.rb parser: namespace, scope, resources, member/collection, devise_for (v0.8.0+)

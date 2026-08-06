@@ -35,7 +35,7 @@ shadowaudit --dir ./src --spec ./openapi.json --diff
 - First run: full scan, cache saved to `.shadowaudit-cache.json`
 - Subsequent runs: only new findings shown, resolved findings shown as ✓
 - Exit code based on new findings only (pre-existing don't fail CI)
-- Use `cache:` key in GitLab CI (or `actions/cache` in GitHub Actions) to persist the cache between runs
+- Use `actions/cache` in GitHub Actions to persist the cache between runs
 
 ---
 
@@ -81,9 +81,9 @@ shadowaudit --fail-on info
 
 ## Is it free?
 
-**Fully free and MIT licensed.** No license keys, no rate limits, no telemetry, no phone-home. The source code is on [GitLab](https://gitlab.com/theredhacker0345/shadowaudit).
+**Fully free and MIT licensed.** No license keys, no rate limits, no telemetry, no phone-home. The source code is on [GitHub](https://gitlab.com/theredhacker0345/shadowaudit).
 
-If shadowaudit helps you, consider sponsoring via [Ko-fi](https://ko-fi.com/theredhacker0345) or [Patreon](https://www.patreon.com/theredhacker0345) to support development.
+If shadowaudit helps you, consider [sponsoring the project](https://github.com/sponsors/darkmaster0345) to support development.
 
 ---
 
@@ -103,7 +103,7 @@ They're complementary — Snyk finds vulnerable dependencies, 42Crunch validates
 
 **No.** shadowaudit runs entirely locally — it reads your source files and OpenAPI spec on disk. No code is uploaded, no telemetry is sent, no phone-home.
 
-There are no network calls at all. The tool is fully offline — it reads your source files and OpenAPI spec on disk, and outputs results to stdout or a file.
+The only network call is when you use the GitHub Action's PR comment bot, which posts the findings summary to the GitHub API (using `github.token`).
 
 ---
 

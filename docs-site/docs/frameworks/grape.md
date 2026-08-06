@@ -215,6 +215,19 @@ shadowaudit --dir ./gitlabhq --framework rails --spec ./gitlabhq/doc/api/openapi
 
 ## CI integration
 
+### GitHub Actions
+
+```yaml
+- uses: darkmaster0345/shadow-Audit@v1.0.5
+  with:
+    dir: '.'
+    spec: './doc/api/openapi/openapi_v2.yaml'
+    framework: 'rails'
+    fail-on: 'critical'
+```
+
+### GitLab CI
+
 ```yaml
 # .gitlab-ci.yml
 shadowaudit:

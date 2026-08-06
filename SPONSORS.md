@@ -4,15 +4,13 @@ Thank you to everyone who supports shadowaudit! 🛡️
 
 ## Become a sponsor
 
-shadowaudit is a free, open-source static API security scanner. If it's helped you find shadow routes or secure your codebase, consider sponsoring via one of:
+shadowaudit is a free, open-source static API security scanner. If it's helped you find shadow routes or secure your codebase, consider sponsoring:
 
-- 👉 [Ko-fi](https://ko-fi.com/theredhacker0345)
-- 👉 [Patreon](https://www.patreon.com/theredhacker0345)
-- ⭐ Star the [GitLab repo](https://gitlab.com/theredhacker0345/shadowaudit)
+**👉 [GitHub Sponsors](https://github.com/sponsors/darkmaster0345)**
 
 Sponsorship helps cover:
 - npm publishing costs
-- GitLab CI/CD runner minutes
+- GitHub Actions CI/CD runner minutes
 - Development time for new framework scanners (FastAPI mount prefixes, Django cross-file auth, etc.)
 - Real-world testing against production codebases
 
@@ -44,7 +42,7 @@ Sponsorship helps cover:
 ## Other ways to support
 
 - ⭐ Star the [repo](https://gitlab.com/theredhacker0345/shadowaudit)
-- 🐛 Report bugs via [GitLab Issues](https://gitlab.com/theredhacker0345/shadowaudit/issues)
+- 🐛 Report bugs via [GitHub Issues](https://gitlab.com/theredhacker0345/shadowaudit/issues)
 - 📢 Share shadowaudit with your team
 - 📝 Write a blog post or tweet about finding shadow routes
 - 🛠️ Contribute code — see [CONTRIBUTING.md](CONTRIBUTING.md)
