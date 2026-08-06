@@ -174,16 +174,21 @@ async function main(): Promise<void> {
 
   const config: Config = await loadConfig(cliFlags);
 
-  // v1.0.6: ASCII art logo — shown on every scan (table format only)
+  // v1.0.7: ASCII art logo — simple, bold, readable
   const showLogo = !isMachineReadable;
   if (showLogo) {
-    console.log('\n\x1b[38;5;196m  ███████ ███   ██ ███████ ███████  ██████  ██    ██ ███   ██\x1b[0m');
-    console.log('\x1b[38;5;202m  ██      ████  ██ ██      ██      ██    ██ ██    ██ ████  ██\x1b[0m');
-    console.log('\x1b[38;5;208m  █████   ██ ██ ██ █████   █████   ██    ██ ██    ██ ██ ██ ██\x1b[0m');
-    console.log('\x1b[38;5;214m  ██      ██  ████ ██      ██      ██    ██ ██    ██ ██  ████\x1b[0m');
-    console.log('\x1b[38;5;220m  ███████ ██   ███ ███████ ███████  ██████   ██████  ██   ███\x1b[0m');
-    console.log('\x1b[90m                                               v' + PKG_VERSION + '\x1b[0m');
-    console.log('\x1b[90m  ─────────────────────────────────────────────────────────\x1b[0m');
+    const red = '\x1b[91m';
+    const grn = '\x1b[90m';
+    const rst = '\x1b[0m';
+    console.log('');
+    console.log(` ${red}  ____             _        _         ${rst}`);
+    console.log(` ${red} / ___| _ __   ___| | _____| |_ _   _ ${rst}`);
+    console.log(` ${red} \\___ \\| '_ \\ / _ \\ |/ / _ \\ __| | | |${rst}`);
+    console.log(` ${red}  ___) | |_) |  __/   <  __/ |_| |_| |${rst}`);
+    console.log(` ${red} |____/| .__/ \\___|_|\\_\\___|\\__|\\__, |${rst}`);
+    console.log(` ${red}       |_|                      |___/ ${rst}`);
+    console.log(` ${grn}              v${PKG_VERSION} — API Shadow Route Scanner${rst}`);
+    console.log(` ${grn}  ───────────────────────────────────────${rst}`);
   }
 
   // Handle unknown framework (auto-detection failed) now that config is loaded.
