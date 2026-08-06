@@ -45,7 +45,7 @@ shadowaudit runs in your CI pipeline, on every PR, before merge.
 
 ## Key features
 
-- **7 frameworks** — Express.js, FastAPI, Django, Flask, NestJS, Rails, Grape (with auto-detection)
+- **8 frameworks** — Express.js, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot (with auto-detection)
 - **`--diff` mode** — Show only NEW findings since last scan (perfect for PR workflows)
 - **`--watch` mode** — Re-scan automatically on file save (dev-time feedback, debounced 300ms)
 - **`--generate-spec`** — Don't have an OpenAPI spec? Generate one from your code
@@ -55,7 +55,7 @@ shadowaudit runs in your CI pipeline, on every PR, before merge.
 - **`--allowlist`** — Configurable public route patterns (downgrades CRITICAL → INFO)
 - **`--ignore-paths`** — Suppress known-good routes (/health, /metrics, /internal/*)
 - **`--format markdown`** — PR-ready GitHub-flavored markdown for PR comments
-- **Auth detection** — 25+ patterns: before_action, before blocks, Devise, Pundit, CanCan, Doorkeeper, AdminConstraint
+- **Auth detection** — 25+ patterns: before_action, before blocks, Devise, Pundit, CanCan, Doorkeeper, AdminConstraint, @PreAuthorize, @Secured, @RolesAllowed
 - **Controller inheritance walking** — Rails: walks Admin::BaseController → ApplicationController chain (module-nested resolution)
 - **Grape API scanner** — Parses `lib/api/*.rb` files (GitLab's 1,017 `/api/v4/` routes detected)
 - **Concern expansion** — Rails `concern :approvable do ... end` + `concerns: :name` fully expanded
@@ -64,7 +64,7 @@ shadowaudit runs in your CI pipeline, on every PR, before merge.
 - **Django class-based views** — ModelViewSet, APIView, DRF generics (v0.6.0+)
 - **NestJS scanner** — @Controller + @Get/@Post decorators, @UseGuards, @Public() override, @Version() (v0.7.0+)
 - **Rails scanner** — config/routes.rb parser: namespace, scope, resources, member/collection, devise_for (v0.8.0+)
-- **Express 3-level router chains** — Graph-based mount prefix resolution with cycle detection (v1.0.1+)
+- **Spring Boot scanner** — @RestController + @GetMapping/@PostMapping, class-level @RequestMapping, Spring Security @PreAuthorize/@Secured (v1.1.0+)
 
 ## Next steps
 

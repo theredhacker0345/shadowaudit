@@ -166,38 +166,55 @@ function detectClassLevelAuth(lines, classLineIdx) {
  *   @GetMapping("/admin")
  *   public AdminData getAdmin() { ... }
  *
- * We scan upward from the route annotation until we hit a non-annotation
- * line (blank, comment, previous method), then scan downward from the
- * route annotation until we hit the method signature (public/private/
- * protected).
+ *   @PreAuthorize("...") @GetMapping("/admin") public ... () { ... }  ← same line
+ *
+ * We scan:
+ *   1. The route line itself (for same-line annotations)
+ *   2. Upward from the route annotation until we hit a non-annotation line
+ *      (method body, blank line that ends the block — but we skip blank
+ *      lines to handle separated annotation groups)
+ *   3. Downward from the route annotation until we hit the method signature
  */
 function detectMethodLevelAuth(lines, routeLineIdx) {
-    // Scan UPWARD from the route annotation line
+    const isAuthLine = (line) => {
+        const trimmed = line.trim();
+        for (const p of HARDCODED_METHOD_AUTH_PATTERNS) {
+            if (trimmed.startsWith(p) || trimmed.includes(' ' + p) || trimmed.includes('\t' + p)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    // 1. Check the route line itself (same-line annotations)
+    if (isAuthLine(lines[routeLineIdx]))
+        return true;
+    // 2. Scan UPWARD from the route annotation line
     for (let i = routeLineIdx - 1; i >= 0; i--) {
         const line = lines[i].trim();
-        // Stop at blank line (end of annotation block)
+        // Skip blank lines (don't break — auth may be separated by blank line)
         if (line === '')
-            break;
+            continue;
         // Skip comments
         if (line.startsWith('//') || line.startsWith('/*') || line.startsWith('*'))
             continue;
         // If we hit the previous method or class body, stop
         if (line.startsWith('public ') || line.startsWith('private ') || line.startsWith('protected '))
             break;
+        // If we hit another route annotation, stop (it's a different method's block)
+        if (/@(Get|Post|Put|Delete|Patch|Request)Mapping\b/.test(line))
+            break;
         // Check for method-level auth annotation
-        for (const p of HARDCODED_METHOD_AUTH_PATTERNS) {
-            if (line.startsWith(p))
-                return true;
-        }
+        if (isAuthLine(lines[i]))
+            return true;
     }
-    // Scan DOWNWARD from the route annotation line until we hit the method
+    // 3. Scan DOWNWARD from the route annotation line until we hit the method
     // signature. Other annotations (like @PreAuthorize) may appear between
     // the route annotation and the method.
     for (let i = routeLineIdx + 1; i < Math.min(routeLineIdx + 10, lines.length); i++) {
         const line = lines[i].trim();
-        // Stop at blank line
+        // Skip blank lines
         if (line === '')
-            break;
+            continue;
         // Stop at method signature (we've gone past the annotation block)
         if (line.startsWith('public ') || line.startsWith('private ') || line.startsWith('protected '))
             break;
@@ -205,10 +222,8 @@ function detectMethodLevelAuth(lines, routeLineIdx) {
         if (line.startsWith('//') || line.startsWith('/*') || line.startsWith('*'))
             continue;
         // Check for method-level auth annotation
-        for (const p of HARDCODED_METHOD_AUTH_PATTERNS) {
-            if (line.startsWith(p))
-                return true;
-        }
+        if (isAuthLine(lines[i]))
+            return true;
     }
     return false;
 }
@@ -231,10 +246,15 @@ function extractAnnotationPath(line) {
     const kvMatch = line.match(/@(?:Get|Post|Put|Delete|Patch|Request)Mapping\s*\(\s*(?:value|path)\s*=\s*["']([^"']+)["']/);
     if (kvMatch)
         return kvMatch[1];
-    // Match @Annotation({"path1", "path2"}) — array form, take first
+    // Match @Annotation({"path1", "path2"}) — bare array form, take first
     const arrayMatch = line.match(/@(?:Get|Post|Put|Delete|Patch|Request)Mapping\s*\(\s*\{\s*["']([^"']+)["']/);
     if (arrayMatch)
         return arrayMatch[1];
+    // Match @Annotation(value = {"path1", "path2"}) — value= array form, take first
+    // This is the idiomatic Spring form when developers anticipate adding more paths.
+    const kvArrayMatch = line.match(/@(?:Get|Post|Put|Delete|Patch|Request)Mapping\s*\(\s*(?:value|path)\s*=\s*\{\s*["']([^"']+)["']/);
+    if (kvArrayMatch)
+        return kvArrayMatch[1];
     return null;
 }
 /**
@@ -304,11 +324,13 @@ function parseRoutesFromJava(content, filePath, authPatterns) {
         const line = lines[i];
         if (!CONTROLLER_REGEX.test(line))
             continue;
-        // Find the class declaration line (may be a few lines below @RestController)
+        // Find the class declaration line (may be many lines below @RestController
+        // when there are many stacked annotations like @Slf4j, @Validated, etc.)
         let classLineIdx = i;
         let className = 'Unknown';
-        // Look forward for `class ClassName`
-        for (let j = i; j < Math.min(i + 5, lines.length); j++) {
+        // Look forward for `class ClassName` — scan up to 20 lines to handle
+        // controllers with many stacked annotations.
+        for (let j = i; j < Math.min(i + 20, lines.length); j++) {
             const classMatch = lines[j].match(/\bclass\s+(\w+)/);
             if (classMatch) {
                 classLineIdx = j;
@@ -357,26 +379,61 @@ function parseRoutesFromJava(content, filePath, authPatterns) {
         // Stop at the next class/enum/interface declaration or end of file
         for (let m = classLineIdx + 1; m < lines.length; m++) {
             const methodLine = lines[m];
-            // Stop if we hit the next class/enum/interface
-            if (/^\s*(public\s+)?(class|enum|interface|record)\s+\w+/.test(methodLine))
+            // Strip // comments from the line (prevents @GetMapping in comments
+            // from being detected as routes). Preserve /* */ and * Javadoc lines
+            // by skipping them entirely.
+            const strippedLine = methodLine.replace(/\/\/.*$/, '');
+            // Skip lines that are inside block comments (/* ... */ or * ...)
+            const trimmed = methodLine.trim();
+            if (trimmed.startsWith('/*') || trimmed.startsWith('*') || trimmed.startsWith('//'))
+                continue;
+            // Stop if we hit the next class/enum/interface — handle modifiers
+            // like `final`, `abstract`, `static` before the class keyword.
+            // Examples: `public class X`, `public final class X`, `abstract class X`,
+            // `public static class InnerClass`
+            if (/^\s*((public|private|protected|final|abstract|static|\s)*)\s*(class|enum|interface|record)\s+\w+/.test(methodLine))
                 break;
-            // Stop if we hit the closing brace of the class (rough heuristic)
-            // We track brace depth minimally — a line that's just `}` at column 0
-            // is treated as class end.
-            if (/^\}\s*$/.test(methodLine))
+            // Stop if we hit the closing brace of the class.
+            // We require `}` at column 0 (no indentation) — method closing braces
+            // are indented and should NOT stop the scan. Optional trailing comment
+            // is allowed (e.g. `} // end of class`).
+            if (/^\}\s*(\/\/.*)?$/.test(methodLine))
                 break;
             // Check each route annotation type
             for (const { annotation, method: defaultMethod } of ROUTE_ANNOTATIONS) {
                 const annotationPattern = new RegExp(`@${annotation}\\b`);
-                if (!annotationPattern.test(methodLine))
+                if (!annotationPattern.test(strippedLine))
+                    continue;
+                // Skip if this @RequestMapping is actually the class-level one
+                // (it appears on its own line above the class declaration, not as
+                // a method annotation). We detect this by checking if the next
+                // non-blank line is the `class` keyword — but since we already
+                // found the class and we're scanning INSIDE the class body, any
+                // @RequestMapping here is a method annotation. However, nested
+                // inner classes with their own @RequestMapping class-level
+                // annotation will be matched here — we skip them by checking if
+                // the line below is `class`/`static class`/`final class` etc.
+                let isClassLevelRequestMapping = false;
+                if (annotation === 'RequestMapping') {
+                    for (let s = m + 1; s < Math.min(m + 5, lines.length); s++) {
+                        const nextLine = lines[s].trim();
+                        if (nextLine === '' || nextLine.startsWith('//'))
+                            continue;
+                        if (/^((public|private|protected|final|abstract|static|\s)*)\s*(class|enum|interface|record)\s+\w+/.test(nextLine)) {
+                            isClassLevelRequestMapping = true;
+                        }
+                        break;
+                    }
+                }
+                if (isClassLevelRequestMapping)
                     continue;
                 // Extract path (may be null for bare @RequestMapping())
-                const methodPath = extractAnnotationPath(methodLine);
+                const methodPath = extractAnnotationPath(strippedLine);
                 // Determine HTTP method
                 let httpMethod = defaultMethod;
                 if (annotation === 'RequestMapping') {
                     // For @RequestMapping, try to extract method= param
-                    const explicitMethod = extractRequestMappingMethod(methodLine);
+                    const explicitMethod = extractRequestMappingMethod(strippedLine);
                     if (explicitMethod) {
                         httpMethod = explicitMethod;
                     }
@@ -386,6 +443,23 @@ function parseRoutesFromJava(content, filePath, authPatterns) {
                         // match against any documented method.
                         httpMethod = 'ANY';
                     }
+                }
+                // Check method visibility — Spring MVC only registers public methods
+                // as handler methods. Scan forward for the method signature.
+                let methodVisibility = null;
+                let methodName = 'unknown';
+                for (let s = m; s < Math.min(m + 5, lines.length); s++) {
+                    const sigMatch = lines[s].match(/\b(public|private|protected)\s+\S+\s+(\w+)\s*\(/);
+                    if (sigMatch) {
+                        methodVisibility = sigMatch[1];
+                        methodName = sigMatch[2];
+                        break;
+                    }
+                }
+                // Skip non-public methods (Spring doesn't register them as routes)
+                if (methodVisibility && methodVisibility !== 'public') {
+                    logger_1.logger.info(`[springboot]   Skipping ${httpMethod} (non-public method: ${methodVisibility} ${methodName}())`);
+                    break;
                 }
                 // Combine class path + method path
                 const fullPath = combinePaths(classPath, methodPath);
@@ -397,16 +471,6 @@ function parseRoutesFromJava(content, filePath, authPatterns) {
                 const windowText = lines.slice(windowStart, windowEnd + 1).join('\n');
                 const userPatternMatch = authPatterns.some((p) => p && windowText.includes(p));
                 const hasAuth = classHasAuth || methodHasAuth || userPatternMatch;
-                // Find the actual method name (for logging/debugging)
-                // Scan forward 1-2 lines for the method signature
-                let methodName = 'unknown';
-                for (let s = m; s < Math.min(m + 3, lines.length); s++) {
-                    const sigMatch = lines[s].match(/\b(?:public|private|protected)\s+\S+\s+(\w+)\s*\(/);
-                    if (sigMatch) {
-                        methodName = sigMatch[1];
-                        break;
-                    }
-                }
                 routes.push({
                     method: httpMethod ?? 'ANY',
                     path: fullPath,
@@ -456,10 +520,24 @@ async function scanSpringBoot(dir, ignore, authPatterns, concurrency = parallel_
     const ignorePatterns = ignoreSet.has('*')
         ? []
         : Array.from(ignoreSet).map((i) => `**/${i}/**`);
-    // Find all .java files in the project
+    // Find all .java files in the project.
+    // Ignore:
+    //   - target/ and build/ (compiled output)
+    //   - .gradle/ (Gradle cache)
+    //   - src/test/java/ and src/test/kotlin/ (test-only controllers,
+    //     @TestConfiguration mocks — should NOT be reported as production routes)
     const javaFiles = await glob('**/*.java', {
         cwd: dir,
-        ignore: ['**/node_modules/**', '**/target/**', '**/build/**', '**/.gradle/**', ...ignorePatterns],
+        ignore: [
+            '**/node_modules/**',
+            '**/target/**',
+            '**/build/**',
+            '**/.gradle/**',
+            '**/src/test/java/**',
+            '**/src/test/kotlin/**',
+            '**/test/**',
+            ...ignorePatterns,
+        ],
         absolute: true,
         nodir: true,
     });

@@ -1,9 +1,10 @@
 # shadowaudit Roadmap
 
-**Current version:** v1.0.5 (366 tests, 7 frameworks [Express, FastAPI, Django, Flask, NestJS, Rails, Grape], 130 gauntlet checks, 98.2% false-positive reduction on Mastodon, --reverse, --coverage, --allowlist, --ignore-paths, --watch, parallel scanning, controller inheritance walking)
-**Next planned:** v1.1.0
+**Current version:** v1.1.0 (415 tests, 8 frameworks [Express, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot], adversarial QA gauntlet, 0% false-positive rate on Spring PetClinic, 98.2% false-positive reduction on Mastodon)
 
-## What's shipped (v0.1.0 → v1.0.5)
+**License:** MIT (free, forever — no paid tiers currently planned)
+
+## What's shipped (v0.1.0 → v1.1.0)
 
 | Version | Key features |
 |---------|-------------|
@@ -28,6 +29,7 @@
 | v1.0.3 | **Flask Blueprint + Grape-only + Express array** — Flask `Blueprint(url_prefix=...)` support, Grape scanner runs without `config/routes.rb`, Express `app.get(['/path1', '/path2'], handler)` array paths, `--reverse --format json` stdout fix. |
 | v1.0.4 | **97.4% false-positive reduction** — Module-nested parent class resolution (`module Admin; class X < BaseController`), `resources :name do` regex fix (no comma form), `module:` modifier on individual resources, `--allowlist` flag (configurable public route patterns), expanded test/mock file exclusion. Mastodon: 505 → 13 CRITICAL. |
 | v1.0.5 | **98.2% false-positive reduction** — 9 new auth patterns (`require_moderator_or_admin_permissions`, `requires_login`, `after_action :verify_authorized`, `AdminConstraint`, `authenticate`), scope bare path form (`scope '/tag' do`), redirect detection in `with_options`, framework detection priority (Gemfile before package.json), `--format json` without `--spec` (scan-only mode), `--allowlist` without `--spec`. Mastodon: 505 → 9 CRITICAL (with allowlist). Auth detection: 96 → 736 routes (7.7× improvement). |
+| v1.1.0 | **Spring Boot scanner (8th framework)** — Java parser for `@RestController`/`@Controller`: all 5 shortcut method annotations (`@GetMapping`/`@PostMapping`/`@PutMapping`/`@DeleteMapping`/`@PatchMapping`), generic `@RequestMapping` with `method=` parameter, class-level `@RequestMapping` base path prefix, bare `@RequestMapping` → `ANY` method, Spring Security auth (`@PreAuthorize`/`@PostAuthorize`/`@Secured`/`@RolesAllowed`), class-level auth inheritance, auth annotations above OR below route, `value={...}` array path syntax, auto-detection via `pom.xml`/`build.gradle`, skips `target/`/`build/`/`src/test/java/`, non-public methods skipped, `//` and `/* */` comments stripped. Brutal adversarial QA: 27 tests targeting 13 weaknesses (5 fixed, 4 documented as limitations). Real-world validated on Spring PetClinic: 17/17 routes detected, 0% false-positive rate. 415 total tests (was 388). |
 
 ### All issues closed
 - ✅ #1 — Mount prefix reconciliation (Express, FastAPI, Django all working)
@@ -35,209 +37,134 @@
 - ✅ #3 — Django framework support
 - ✅ #4 — False positive rate on auth detection
 - ✅ #5 — Configuration documentation
+- ✅ #6 — Spring Boot framework support (v1.1.0)
 
 ---
 
-## v0.8.2 — Shipped
-**Focus: Rails routing precision — fixes found during deep Mastodon triage.**
+## What's new in v1.1.0
 
-After v0.8.1's auth detection overhaul, I manually traced every remaining "CRITICAL" finding on Mastodon. Found 4 more scanner gaps that were causing false negatives on auth detection:
+### Spring Boot scanner (`src/scanners/springboot.ts`)
 
-- ✅ **`with_options to: 'controller#action' do`** — Previously treated as transparent scope, ignoring the `to:` option. Now captures the mapping and applies it to inner routes. Fixes `/api/v1/streaming` (was `unknown#unknown`, now `streaming#index`).
-- ✅ **`controller: :name` modifier (symbol form)** — `resources :reblogged_by, controller: :reblogged_by_accounts` now uses the explicit controller override. Fixes `/api/v1/statuses/reblogged_by` and `/favourited_by`.
-- ✅ **`controller: 'name'` modifier (string form)** — `resource :action, controller: 'account_actions'` now also works with string form. Fixes `/api/v1/admin/accounts/{id}/action`.
-- ✅ **Improved pluralization** — `history → histories` (was `historys`), `policy → policies` (was `policys`), `church → churches`, `box → boxes`. Fixes `/api/v1/statuses/history`, `/notifications/policy`.
+The #1 user-requested framework. Spring Boot is the most popular enterprise Java web framework — used by banks, healthcare, and government. This release opens up the entire enterprise Java market.
 
-### Mastodon scan improvement (cumulative)
+**Detected patterns:**
+- `@RestController` and `@Controller` classes
+- `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping` (shortcut annotations)
+- `@RequestMapping` with `method=` parameter
+- Class-level `@RequestMapping` (base path prefix)
+- Bare `@RequestMapping` (no method) → emits `ANY` method
+- `@RequestMapping(value = {"/path"})` array syntax
 
-| Metric | v0.8.0 | v0.8.1 | v0.8.2 | Total change |
-|---|---|---|---|---|
-| CRITICAL (no auth) | 505 | 264 | **216** | **↓ 57%** |
-| HIGH (has auth) | 96 | 337 | **385** | **↑ 289** |
+**Auth detection:**
+- `@PreAuthorize` (Spring Security — SpEL-based)
+- `@PostAuthorize` (Spring Security — post-check SpEL)
+- `@Secured` (Spring Security — role-based)
+- `@RolesAllowed` (JSR-250 — equivalent to `@Secured`)
+- Class-level auth inheritance (if `@PreAuthorize` is on the class, ALL methods inherit)
+- Auth annotations detected above OR below the route annotation
+- User-configured custom auth patterns via `.shadowaudit.yml`
 
-### Test count: 289 (unchanged from v0.8.1 — fixes were parser-level, no new test files)
+**Auto-detection:**
+- `pom.xml` containing `spring-boot-starter-web` or `spring-boot-starter-webflux`
+- `build.gradle` or `build.gradle.kts` containing `spring-boot-starter-web` or `org.springframework.boot`
 
----
+**Hardening (from brutal adversarial QA):**
+- 20-line forward scan window for `class` keyword (handles 6+ stacked annotations)
+- Auth detection checks the route line itself (same-line `@PreAuthorize`)
+- Auth detection skips blank lines (handles separated annotation groups)
+- Class-stop regex handles `final`/`abstract`/`static` modifiers
+- Brace-stop allows trailing comments (`} // end of class`)
+- `//` comments stripped before route detection
+- `/* */` and `*` Javadoc lines skipped
+- Non-public methods skipped (Spring doesn't register them)
+- `src/test/java/` ignored (test-only controllers excluded)
+- `target/`, `build/`, `.gradle/` ignored (compiled output)
 
-## v0.8.0 — Shipped
-**Focus: Rails support — unlocks Mastodon, GitLab, Discourse, Redmine, Spree, and thousands of Rails apps.**
+**Real-world validation:**
+- Spring PetClinic (official Spring sample): 17/17 routes detected, **0% false-positive rate, 0% false-negative rate**
+- Correctly resolved class-level `@RequestMapping("/owners/{ownerId}")` base path
+- Correctly handled `@GetMapping({ "/vets" })` array form
+- Correctly skipped `@RequestMapping` mention in Javadoc comment
 
-- ✅ Rails route scanner (`src/scanners/rails.ts`) — block-aware parser with context stack
-- ✅ Resource expansion helper (`src/scanners/rails-resource.ts`) — REST macro expansion with only:/except:/path:/param: modifiers
-- ✅ Cross-file auth detection (`src/scanners/rails-auth.ts`) — before_action, skip_before_action, http_basic, protect_from_forgery
-- ✅ Auto-detect via Gemfile / Gemfile.lock
-- ✅ `draw(:symbol)` subfile loading (config/routes/*.rb)
-- ✅ Module path resolution (namespace + scope module: → controller file lookup)
-- ✅ 74 unit tests (28 resource expansion + 46 scanner + auth)
-- ✅ 35-check adversarial QA gauntlet — all passing
-- ✅ Real Mastodon integration test: 743 routes, 198 auth-detected
-- ✅ Test count: 335 (up from 187 in v0.7.1)
+**Test coverage:**
+- 22 functional tests (`tests/scanners/springboot.test.ts`)
+- 27 brutal adversarial tests (`tests/scanners/springboot-brutal.test.ts`) targeting 13 weaknesses
+- 415 total tests (was 388)
 
----
+### Known limitations (documented for future versions)
 
-## v0.9.0 — Shipped
-**Focus: Grape API scanner (7th framework) + Rails concern expansion. Unlocks GitLab's 1,017 API routes. Eliminates last Mastodon false positives.**
-
-### Feature 1: Grape API Scanner (`src/scanners/grape.ts`)
-
-- ✅ Block-aware parser for `lib/api/*.rb` Grape DSL files
-- ✅ `resource`, `namespace`, `segment`, `group`, `route_param` block tracking
-- ✅ `get`/`post`/`put`/`patch`/`delete`/`head`/`options` route declarations
-- ✅ `before do authenticate! end` + `before { authenticate! }` auth detection (multiline + inline)
-- ✅ `mount ::API::Groups` cross-file resolution with cycle detection
-- ✅ `prefix :api` + `version 'v4', using: :path` → `/api/v4/` base path
-- ✅ Skip blocks: `helpers`, `params`, `desc`, `route_setting` with do/end balance tracking
-- ✅ Auto-invoked when `lib/api/` directory exists (no new `--framework` flag)
-- ✅ Route handler `do...end` blocks skipped (do/end balance tracking prevents context stack corruption)
-- ✅ 37 unit tests + real GitLab integration test (1,017 `/api/v4/` routes)
-
-### Feature 2: Rails Concern Expansion
-
-- ✅ `concern :approvable do member do post :approve end end` → captured as template
-- ✅ `resources :tags, concerns: :approvable` → expands to `POST /tags/{id}/approve`
-- ✅ `with_options concerns: :approvable do resources :tags end` → also works
-- ✅ Symbol (`:name`), array (`[:a, :b]`), and percent-i (`%i[a b]`) forms
-- ✅ Fresh context for concern definitions (relative paths, not absolute)
-- ✅ 12 unit tests including real Mastodon `:approvable` concern pattern
-- ✅ **Mastodon: 0 `unknown#unknown` routes remaining** (was 5 in v0.8.2)
-
-### Real-world validation
-
-| Codebase | v0.8.2 routes | v0.9.0 routes | Change |
-|---|---|---|---|
-| Mastodon | 743 | **766** | +23 (concern expansion) |
-| GitLab | 1,423 | **2,449** | +1,026 (Grape scanner) |
-
-| Metric | v0.8.2 | v0.9.0 | Change |
-|---|---|---|---|
-| Mastodon `unknown#unknown` | 5 | **0** | Eliminated |
-| GitLab `/api/v4/` routes | 0 | **1,017** | Unlocked |
-
-### Test count: 338 (up from 289; +37 Grape +12 concerns)
+| Limitation | Description | Workaround |
+|------------|-------------|------------|
+| Multi-line annotations | `@GetMapping(\n  "/path"\n)` not supported | Keep annotations on one line |
+| Multi-path arrays | `@RequestMapping({"/a", "/b"})` only extracts first path | Use separate annotations |
+| Multi-method arrays | `method = {GET, POST}` only extracts first method | Use separate annotations |
+| Controller inheritance | Routes inherited from parent controllers not resolved | None yet |
+| Fully-qualified annotations | `@org.springframework...GetMapping` not matched | Use short form with imports |
+| `SecurityFilterChain` | URL-pattern-based auth in `@Configuration` not parsed | Use method-level `@PreAuthorize` |
+| Spring Data REST | `@RepositoryRestResource` auto-exposed endpoints not detected | None yet |
+| Actuator endpoints | `@Endpoint` + `@ReadOperation` not detected | None yet |
+| `@ResponseBody` in signature | Method name shows as `unknown()` when `@ResponseBody` is between `public` and return type | Cosmetic — route still detected |
 
 ---
 
-## v1.0.0 — General Availability
-**Priority: Production readiness + market differentiation**
+## Future roadmap (no paid tiers — MIT forever)
 
-### Features
-- Reverse mode (`--reverse`) — find dead spec entries (paths in spec not in code)
-- CI mode (`--format markdown`) — PR-ready markdown table for PR comments
-- Spec coverage scoring — count description/parameters/responses in spec
-- Confidence scoring for auth detection (high/medium/low)
-- Pluggable scanner architecture (community scanners)
-- Benchmark against 10+ real production codebases
-- Full error message audit
-- Dogfooding: run shadowaudit against shadowaudit's own codebase
-- Security policy + responsible disclosure page
+The previous roadmap mentioned paid Pro/Team/Enterprise tiers starting at v1.0.0. **That plan has been shelved.** shadowaudit will remain 100% MIT-licensed, free, and community-driven for the foreseeable future. If monetization happens later, it will be a separate hosted service (SaaS dashboard), NOT a paid CLI tier.
 
-### Monetization
-- **Free (MIT):** All current features, 7 frameworks, CLI + GitHub Action
-- **Pro ($19/mo):** Spec coverage scoring, reverse mode, priority support
-- **Team ($99/mo):** CI mode with PR comments, team dashboard, Slack integration
-- **Enterprise ($299/mo):** Custom scanners, SSO, audit trail, on-premise
+### v1.2.0 — More frameworks + scanner improvements
 
-### Tests target: 400+
-**Priority: Unique features no free tool offers**
+**Priority: Expand language coverage**
 
-### Features
-- Zombie API detection via git blame:
-  - Flag routes whose definition line hasn't been modified in X months
-  - Flag routes with "test", "debug", "temp", "todo" in the path
-  - Cross-reference: route not imported/called by any test = zombie candidate
-- Koa.js scanner (lightweight Node framework)
-- Auto-spec v1.5: infer path parameters from req.params.*, 
-  query parameters from req.query.* (NOT full response schema inference)
+- **Laravel (PHP)** — route extraction from `routes/web.php` and `routes/api.php`, controller method detection, middleware auth
+- **ASP.NET Core (C#)** — `[ApiController]` + `[HttpGet]`/`[HttpPost]` attribute detection, `[Authorize]` auth
+- **Go (net/http, Gin, Echo)** — `http.HandleFunc`, `router.GET`, `e.GET` route extraction, middleware auth
+- **Spring Boot improvements:**
+  - Multi-line annotation support
+  - Multi-path/multi-method array expansion
+  - Controller inheritance resolution
+  - `SecurityFilterChain` URL-pattern auth detection
+  - Spring Data REST (`@RepositoryRestResource`) support
+  - Actuator `@Endpoint` support
 
-### Tests target: 150+
+**Tests target: 500+**
 
----
+### v1.3.0 — Deeper analysis
 
-## v0.9.0 — Hardening Pass
-**Priority: Stability before v1.0.0 — no new frameworks**
+**Priority: Go beyond route detection**
 
-### Features
-- Benchmark against 10+ real production codebases
-- Full error message audit (every failure gives actionable guidance)
-- Dogfooding: run shadowaudit against shadowaudit's own codebase
-- Zero known false positives target across all tested codebases
-- Security policy + responsible disclosure page added to docs site
+- **Zombie API detection** via git blame — flag routes whose definition line hasn't been modified in X months, routes with "test"/"debug"/"temp"/"todo" in the path, routes not called by any test
+- **Parameter inference** — infer path parameters from `req.params.*`, query parameters from `req.query.*` (NOT full response schema inference)
+- **Confidence scoring** for auth detection (high/medium/low) based on pattern specificity
+- **Cross-file auth resolution** for Spring Boot (SecurityFilterChain beans in `@Configuration` classes)
 
-### Tests target: 170+
+**Tests target: 600+**
 
----
+### v1.4.0 — CI/CD integrations
 
-## v1.0.0 — API Freeze + Monetization Launch
-**Priority: Stable, production-ready, monetized**
+**Priority: Make it drop-in for every major CI**
 
-### Features
-- CLI flags and JSON/SARIF output schema frozen (no breaking changes after this)
-- Full docs site polish pass
-- Dual licensing: free tier stays MIT, Pro/Team/Enterprise under Commercial License
+- **GitLab CI Component** — publish to GitLab CI/CD Catalog for one-line `include:` usage
+- **GitHub Actions** — already supported, improve PR comment bot with diff mode
+- **CircleCI orb** — `circleci/shadowaudit@1.4.0`
+- **Jenkins plugin** — pipeline step for Jenkins
+- **Azure DevOps extension** — pipeline task
 
-### Pricing tiers (launch with v1.0.0)
+**Tests target: 650+**
 
-#### Free (MIT, forever)
-- Everything that exists today
-- All frameworks, SARIF/JSON/table, GitHub Action
-- 100% local, no telemetry, no network calls
+### v1.5.0+ — Community-driven
 
-#### Pro — $19/month or $180/year
-- --diff mode with hosted persistent history (cross-machine, trend tracking)
-- Custom rule engine (org-specific auth patterns beyond config file)
-- HTML/PDF compliance reports via CLI flag
-- Zombie API detection with git blame integration
-- License key via Paddle → verified via Cloudflare Worker + Supabase
-- 24hr local cache if verification API unreachable
+**Priority: Listen to users**
 
-#### Team — $99/month or $990/year (up to 5 seats)
-- Everything in Pro
-- Slack/webhook notifications on new findings
-- Shared diff history across team members
-- Priority GitHub issue response
-
-#### Enterprise — $299/month or $2,999/year
-- Everything in Team
-- Private Docker image (no npm dependency, air-gapped environments)
-- Offline signed license (JWT verified locally, no network call)
-- SLA: 4hr critical response
-- Dedicated email support
-- Custom framework scanner on request
-- Invoice billing
-
-### License enforcement
-- Free: MIT, unmodified
-- Pro/Team/Enterprise: Commercial License (legally enforceable, 
-  no modification/redistribution of paid features)
-- Verification: Cloudflare Worker → Supabase licenses table
-- Cracked Pro used commercially = breach of contract + copyright infringement
-
----
-
-## v1.1.0 — Web Dashboard
-**Priority: Layer on top of CLI, not a blocker for v1.0.0**
-
-### Features
-- Web dashboard: trend tracking, finding history, team management
-- Compliance report viewer (HTML/PDF in browser)
-- Enterprise SSO/SAML (ships WITH dashboard, not before)
-- API inventory visualization
-
----
-
-## Pricing philosophy
-- Free tier is the growth engine — never cripple it
-- Pro fills the gap for individual developers and small teams
-- Team fills the gap between individual (Pro) and enterprise procurement
-- Enterprise is for regulated industries, air-gapped envs, compliance teams
-- Benchmark: Salt/Checkmarx/Traceable charge $50K+/year — 
-  shadowaudit Enterprise at $2,999/year is the accessible entry point
-  they don't serve
+- Framework requests prioritized by community demand (GitHub/GitLab issues)
+- Plugin architecture for community scanners
+- Performance optimizations for very large codebases (100k+ files)
+- Internationalization (i18n) for error messages
 
 ---
 
 ## What was deliberately cut
-- Auto-spec v2 (response schema inference): requires type inference engine, 
-  terrible ROI. Replaced with parameter inference (v1.5) instead.
-- Web dashboard at v1.0.0: CLI is the product, dashboard is a layer.
-  Deferred to v1.1.0 to not block the v1.0.0 launch.
+
+- **Paid CLI tiers (Pro/Team/Enterprise)** — shelved. The CLI stays MIT-licensed forever. If we monetize, it'll be a hosted SaaS dashboard, not a paid CLI.
+- **Auto-spec v2 (response schema inference)** — requires type inference engine, terrible ROI. Replaced with parameter inference (v1.3.0) instead.
+- **Web dashboard at v1.0.0** — CLI is the product. A dashboard would be a separate SaaS layer, not part of the open-source tool.
+- **Full Java AST parsing** — the Spring Boot scanner uses line-based regex matching, not a full Java parser. This is a deliberate tradeoff: faster, no Java toolchain dependency, but can't handle every edge case (multi-line annotations, etc.). Will be revisited if false-positive rates increase on real codebases.
