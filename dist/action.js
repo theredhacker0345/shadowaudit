@@ -64,6 +64,7 @@ const django_1 = require("./scanners/django");
 const flask_1 = require("./scanners/flask");
 const nestjs_1 = require("./scanners/nestjs");
 const rails_1 = require("./scanners/rails");
+const springboot_1 = require("./scanners/springboot");
 const spec_1 = require("./parsers/spec");
 const comparator_1 = require("./comparator");
 const index_1 = require("./formatters/index");
@@ -270,6 +271,11 @@ async function runAction() {
         logger_1.logger.info('Running Rails route scanner...');
         scannedRoutes = await (0, rails_1.scanRails)(config.dir, config.ignore, config.authPatterns);
         logger_1.logger.success(`Found ${scannedRoutes.length} Rails routes in ${config.dir}`);
+    }
+    else if (framework === 'springboot') {
+        logger_1.logger.info('Running Spring Boot route scanner...');
+        scannedRoutes = await (0, springboot_1.scanSpringBoot)(config.dir, config.ignore, config.authPatterns);
+        logger_1.logger.success(`Found ${scannedRoutes.length} Spring Boot routes in ${config.dir}`);
     }
     // STEP 2 — Compare against spec (if provided)
     let result;

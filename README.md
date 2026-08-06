@@ -136,6 +136,7 @@ Developers spin up quick test endpoints and forget to remove them. These **shado
 - **NestJS** ✅ (`@Controller()` + `@Get()` / `@Post()` decorator extraction, `@UseGuards()` auth detection, `@Public()` override, `@Version()` API versioning, controller prefix + method path combination)
 - **Rails** ✅ (v0.8.0+ — `config/routes.rb` block-aware parser: `namespace`, `scope`, `resources`/`resource` macros, `member`/`collection` blocks, `devise_for`, `draw(:subfile)`, `concern` expansion, `with_options`, `controller:` modifier, cross-file auth via `before_action` with **controller inheritance chain walking + module-nested parent class resolution**, 25+ auth patterns including Mastodon's `require_moderator_or_admin_permissions` and Discourse's `requires_login`)
 - **Grape** ✅ (v0.9.0+ — `lib/api/*.rb` Grape API scanner: `resource`, `namespace`, `route_param`, `before` auth blocks, `mount` cross-file resolution, `prefix`/`version` support. Auto-invoked when `lib/api/` exists. Tested on GitLab: 1,017 `/api/v4/` routes detected)
+- **Spring Boot** ✅ (v1.1.0+ — Java parser for `@RestController`/`@Controller` classes: `@GetMapping`/`@PostMapping`/`@PutMapping`/`@DeleteMapping`/`@PatchMapping` shortcut annotations, `@RequestMapping` with `method=` parameter, class-level `@RequestMapping` base path prefix, Spring Security auth detection via `@PreAuthorize`/`@PostAuthorize`/`@Secured`/`@RolesAllowed` with class-level inheritance. Auto-detected via `pom.xml` or `build.gradle`.)
 
 ---
 
@@ -152,7 +153,7 @@ Options:
   --spec <path>       Path to OpenAPI/Swagger spec file
   --format <type>     Output format: table, json, sarif, markdown (default: "table")
   --fail-on <level>   Fail CI pipeline on: critical, high, info (default: "critical")
-  --framework <name>  Force framework: express, fastapi, django, flask, nestjs, rails (Grape auto-detected) (default: "auto")
+  --framework <name>  Force framework: express, fastapi, django, flask, nestjs, rails, springboot (Grape auto-detected) (default: "auto")
   --generate-spec     Generate OpenAPI spec from scanned routes (no comparison)
   --diff              Show only new findings since last scan (requires --spec)
   --concurrency <n>   Parallel file scan concurrency (default: 8, max: 64)
@@ -488,6 +489,10 @@ shadowaudit/
 │   │   ├── fastapi.ts        # FastAPI route extractor (decorators + include_router)
 │   │   ├── django.ts         # Django route extractor (path() + CBV + cross-file auth)
 │   │   ├── flask.ts          # Flask route extractor (@app.route + methods=)
+│   │   ├── nestjs.ts         # NestJS route extractor (@Controller + @Get decorators)
+│   │   ├── rails.ts          # Rails routes.rb parser (namespace, resources, concerns)
+│   │   ├── grape.ts          # Grape API scanner (lib/api/*.rb)
+│   │   ├── springboot.ts     # Spring Boot scanner (@RestController + @GetMapping)
 │   │   └── auth.ts           # Auth middleware detector (AST + string-based)
 │   ├── parsers/
 │   │   └── spec.ts           # OpenAPI 3.x / Swagger 2.0 parser
@@ -502,7 +507,7 @@ shadowaudit/
 │   │   └── comment.ts        # PR comment bot
 │   └── utils/
 │       └── logger.ts         # Colored console output
-├── tests/                    # 366 tests across 24 files
+├── tests/                    # 388 tests across 25 files
 │   ├── config.test.ts
 │   ├── comparator.test.ts
 │   ├── diff.test.ts
@@ -521,6 +526,7 @@ shadowaudit/
 │   │   ├── rails-concerns.test.ts
 │   │   ├── rails-resource.test.ts
 │   │   ├── grape.test.ts
+│   │   ├── springboot.test.ts
 │   │   ├── auth.test.ts
 │   │   └── parallel.test.ts
 │   ├── parsers/
@@ -557,7 +563,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (366 tests across 24 test files)
+# Run tests (388 tests across 25 test files)
 npm test
 
 # Run in dev mode

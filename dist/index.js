@@ -47,6 +47,7 @@ const django_1 = require("./scanners/django");
 const flask_1 = require("./scanners/flask");
 const nestjs_1 = require("./scanners/nestjs");
 const rails_1 = require("./scanners/rails");
+const springboot_1 = require("./scanners/springboot");
 const parallel_1 = require("./scanners/utils/parallel");
 const spec_1 = require("./parsers/spec");
 const comparator_1 = require("./comparator");
@@ -64,7 +65,7 @@ program
     .option('--spec <path>', 'Path to OpenAPI/Swagger spec file')
     .option('--format <type>', 'Output format: table, json, sarif, markdown')
     .option('--fail-on <level>', 'Fail CI pipeline on: critical, high, info')
-    .option('--framework <name>', 'Force framework: express, fastapi, django, flask, nestjs, rails')
+    .option('--framework <name>', 'Force framework: express, fastapi, django, flask, nestjs, rails, springboot')
     .option('--generate-spec', 'Generate OpenAPI spec from scanned routes (no comparison)')
     .option('--diff', 'Show only new findings since last scan (requires persistent cache)')
     .option('--concurrency <n>', 'Parallel file scan concurrency (default: 8, max: 64)', '8')
@@ -92,6 +93,40 @@ program
  * v0.8.0: Added Rails detection via Gemfile.
  */
 async function detectFramework(dir) {
+    // v1.1.0: Check for Spring Boot (Java) — pom.xml or build.gradle with
+    // spring-boot-starter-web. Check BEFORE Node.js because some projects
+    // have both (e.g. Spring backend + React frontend in same repo).
+    const pomXmlPath = path.join(dir, 'pom.xml');
+    if (fs.existsSync(pomXmlPath)) {
+        try {
+            const pom = fs.readFileSync(pomXmlPath, 'utf-8');
+            if (pom.includes('spring-boot-starter-web') ||
+                pom.includes('spring-boot-starter-webflux') ||
+                pom.includes('<artifactId>spring-boot</')) {
+                return 'springboot';
+            }
+        }
+        catch {
+            // ignore read errors
+        }
+    }
+    const buildGradlePath = path.join(dir, 'build.gradle');
+    const buildGradleKtsPath = path.join(dir, 'build.gradle.kts');
+    for (const gradlePath of [buildGradlePath, buildGradleKtsPath]) {
+        if (fs.existsSync(gradlePath)) {
+            try {
+                const gradle = fs.readFileSync(gradlePath, 'utf-8');
+                if (gradle.includes('spring-boot-starter-web') ||
+                    gradle.includes('org.springframework.boot') ||
+                    gradle.includes('spring-boot-gradle-plugin')) {
+                    return 'springboot';
+                }
+            }
+            catch {
+                // ignore read errors
+            }
+        }
+    }
     // v1.0.5 FIX: Check for Ruby/Rails FIRST — if a Gemfile with rails exists,
     // it's a Rails project even if package.json also exists (common for Rails
     // apps with a JS build pipeline).
@@ -215,7 +250,7 @@ async function main() {
     // Handle unknown framework (auto-detection failed) now that config is loaded.
     if (framework === 'unknown') {
         if (showLogo) {
-            logger_1.logger.error('Could not auto-detect framework. Use --framework express|fastapi|django|flask|nestjs|rails');
+            logger_1.logger.error('Could not auto-detect framework. Use --framework express|fastapi|django|flask|nestjs|rails|springboot');
             logger_1.logger.error('Exit code 2: tool error (framework not detected)');
         }
         process.exit(2);
@@ -267,6 +302,10 @@ async function main() {
         if (fw === 'rails') {
             logger_1.logger.info('Running Rails route scanner...');
             return (0, rails_1.scanRails)(config.dir, config.ignore, config.authPatterns, concurrency);
+        }
+        if (fw === 'springboot') {
+            logger_1.logger.info('Running Spring Boot route scanner...');
+            return (0, springboot_1.scanSpringBoot)(config.dir, config.ignore, config.authPatterns, concurrency);
         }
         return [];
     }

@@ -31,6 +31,7 @@ import { scanDjango } from './scanners/django';
 import { scanFlask } from './scanners/flask';
 import { scanNestJS } from './scanners/nestjs';
 import { scanRails } from './scanners/rails';
+import { scanSpringBoot } from './scanners/springboot';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
 import { runFormatter } from './formatters/index';
@@ -273,6 +274,16 @@ async function runAction(): Promise<void> {
     );
     logger.success(
       `Found ${scannedRoutes.length} Rails routes in ${config.dir}`,
+    );
+  } else if (framework === 'springboot') {
+    logger.info('Running Spring Boot route scanner...');
+    scannedRoutes = await scanSpringBoot(
+      config.dir!,
+      config.ignore!,
+      config.authPatterns!,
+    );
+    logger.success(
+      `Found ${scannedRoutes.length} Spring Boot routes in ${config.dir}`,
     );
   }
 
