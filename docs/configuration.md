@@ -336,7 +336,7 @@ If auto-detection fails, `shadowaudit` exits with a warning. Override with `--fr
 
 ## Environment Variables
 
-When running as a GitHub Action, `shadowaudit` reads config from `INPUT_*` environment variables (set automatically by GitHub Actions from the `action.yml` inputs):
+`shadowaudit` reads config from `INPUT_*` environment variables (for CI systems that use the `INPUT_` convention). All CLI flags can also be set via env vars by uppercasing and replacing `-` with `_`:
 
 | Env var | Corresponds to |
 |---------|----------------|
@@ -345,10 +345,20 @@ When running as a GitHub Action, `shadowaudit` reads config from `INPUT_*` envir
 | `INPUT_FORMAT` | `format` |
 | `INPUT_FAIL-ON` | `failOn` |
 | `INPUT_FRAMEWORK` | `framework` |
-| `INPUT_POST_COMMENT` | Post PR comment? (`true`/`false`) |
-| `INPUT_GITHUB-TOKEN` | GitHub token for PR comments |
 
-See the [GitHub Action documentation](https://gitlab.com/theredhacker0345/shadowaudit#github-action) for action-specific usage.
+For GitLab CI, pass these in your `.gitlab-ci.yml`:
+
+```yaml
+shadowaudit:
+  image: node:20
+  variables:
+    INPUT_DIR: "./src"
+    INPUT_SPEC: "./openapi.json"
+    INPUT_FAIL-ON: "critical"
+  script:
+    - npm ci
+    - npx shadowaudit
+```
 
 ---
 

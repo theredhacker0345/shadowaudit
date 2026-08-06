@@ -250,12 +250,12 @@ The Rails scanner has been tested against the **Mastodon** codebase (50k stars, 
 ## CI integration
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v1.0.5
-  with:
-    dir: '.'
-    spec: './openapi.json'
-    framework: 'rails'
-    fail-on: 'critical'
+# .gitlab-ci.yml
+shadowaudit:
+  image: node:20
+  script:
+    - npm ci
+    - npx shadowaudit --dir . --spec ./openapi.json --framework rails --fail-on critical
 ```
 
 ## Real-world Mastodon scan results

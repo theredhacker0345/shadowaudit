@@ -1,7 +1,7 @@
 ---
 slug: v090-grape-scanner-gitlab-mastodon-audit
 title: 'v0.9.0: Grape API Scanner + Auditing Mastodon and GitLab'
-authors: [darkmaster0345]
+authors: [theredhacker0345]
 tags: [release, grape, rails, gitlab, mastodon, security]
 ---
 

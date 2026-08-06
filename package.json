@@ -12,14 +12,12 @@
     "test": "vitest run",
     "lint": "eslint src/**/*.ts",
     "prepublishOnly": "npm run build && npm run test",
-    "build:action": "tsc && cp -r dist dist-action",
     "version": "git add -A src",
     "postversion": "git push && git push --tags",
     "precheck": "ts-node scripts/prepublish-check.ts"
   },
   "files": [
     "dist/",
-    "action.yml",
     "README.md",
     "LICENSE"
   ],
@@ -36,11 +34,11 @@
     "static-analysis",
     "ast",
     "sarif",
-    "github-action"
+    "gitlab-ci"
   ],
   "author": {
     "name": "Ubaid ur Rehman",
-    "url": "https://github.com/darkmaster0345"
+    "url": "https://gitlab.com/theredhacker0345"
   },
   "license": "MIT",
   "homepage": "https://gitlab.com/theredhacker0345/shadowaudit#readme",

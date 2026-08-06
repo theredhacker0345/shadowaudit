@@ -6,7 +6,8 @@ import { version as PKG_VERSION } from '../../package.json';
  * v1.0.0: Markdown formatter for CI/CD integration.
  *
  * Produces a GitHub-flavored markdown table suitable for posting as a
- * PR comment via actions/github-script or similar. Designed to be:
+ * PR/MR comment in GitLab CI, GitHub Actions, or any other CI system.
+ * Designed to be:
  *
  *   - Compact (fits in a PR comment without scrolling)
  *   - Actionable (shows file:line for each finding)

@@ -1,7 +1,7 @@
 ---
 slug: v105-98-percent-false-positive-reduction
 title: 'v1.0.5: 98.2% False-Positive Reduction — Making shadowaudit Production-Ready'
-authors: [darkmaster0345]
+authors: [theredhacker0345]
 tags: [release, rails, mastodon, false-positives, auth-detection]
 ---
 

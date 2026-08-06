@@ -2,12 +2,12 @@
 id: sarif
 title: SARIF 2.1.0
 sidebar_position: 3
-description: shadowaudit SARIF 2.1.0 output — native GitHub Code Scanning integration for shadow API findings.
+description: shadowaudit SARIF 2.1.0 output — industry-standard security format for shadow API findings.
 ---
 
 # SARIF 2.1.0 output
 
-SARIF (Static Analysis Results Interchange Format) is the industry-standard format for static analysis tools. Use `--format sarif` for native GitHub Code Scanning, Azure DevOps, and other security dashboard integrations.
+SARIF (Static Analysis Results Interchange Format) is the industry-standard format for static analysis tools. Use `--format sarif` for Azure DevOps, SonarQube, GitHub Code Scanning, and other security dashboard integrations.
 
 ## Usage
 
@@ -37,7 +37,7 @@ shadowaudit maps findings to two SARIF rules:
         "driver": {
           "name": "shadowaudit",
           "version": "1.0.5",
-          "informationUri": "https://shadowaudit.github.io",
+          "informationUri": "https://gitlab.com/theredhacker0345/shadowaudit",
           "rules": [
             {
               "id": "SHADOW001",
@@ -85,34 +85,31 @@ shadowaudit maps findings to two SARIF rules:
 }
 ```
 
-## GitHub Code Scanning integration
+## CI integration
 
-Upload SARIF to GitHub's Security tab:
+Upload the SARIF file as a CI artifact for downstream security dashboards:
 
 ```yaml
-name: Security Scan
-on: [pull_request]
-
-jobs:
-  shadowaudit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Run shadowaudit
-        run: npx shadowaudit --dir ./src --spec ./openapi.json --format sarif > shadowaudit.sarif
-        continue-on-error: true
-
-      - name: Upload SARIF
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: shadowaudit.sarif
+# .gitlab-ci.yml
+shadowaudit:
+  image: node:20
+  script:
+    - npm ci
+    - npx shadowaudit --dir ./src --spec ./openapi.json --format sarif > shadowaudit.sarif
+  artifacts:
+    paths:
+      - shadowaudit.sarif
+    when: always
 ```
 
-Findings will appear in your repo's **Security → Code scanning alerts** tab with:
+The SARIF file can then be consumed by:
+- **Azure DevOps** — Code Scanning extension
+- **SonarQube** — SARIF importer plugin
+- **DefectDojo** — SARIF importer
+- **OWASP DepTrack** — SARIF ingestion
+- **Any SARIF-compatible dashboard**
+
+Each finding includes:
 - File location (clickable to the exact line)
 - Severity (error/warning)
 - Rule description

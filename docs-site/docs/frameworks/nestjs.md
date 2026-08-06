@@ -189,10 +189,10 @@ shadowaudit --dir ./src --spec ./openapi.json --framework nestjs
 ## CI integration
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v1.0.5
-  with:
-    dir: './src'
-    spec: './openapi.json'
-    framework: 'nestjs'
-    fail-on: 'critical'
+# .gitlab-ci.yml
+shadowaudit:
+  image: node:20
+  script:
+    - npm ci
+    - npx shadowaudit --dir ./src --spec ./openapi.json --framework nestjs --fail-on critical
 ```

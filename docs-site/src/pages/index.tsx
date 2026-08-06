@@ -67,19 +67,19 @@ export default function Home(): React.JSX.Element {
               className="heroButtonSecondary"
               to="https://gitlab.com/theredhacker0345/shadowaudit"
             >
-              ★ Star on GitHub
+              ★ Star on GitLab
             </Link>
           </div>
 
-          {/* Socket trust badges — clickable */}
-          <a href="https://socket.dev/npm/package/shadowaudit" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+          {/* Trust badges */}
+          <a href="https://www.npmjs.com/package/shadowaudit" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
             <div className="socketBadges">
-              <span className="socketBadge">✓ Vulnerability 100/100</span>
-              <span className="socketBadge">✓ Quality 100/100</span>
-              <span className="socketBadge">✓ License 100/100</span>
+              <span className="socketBadge">✓ npm published</span>
+              <span className="socketBadge">✓ MIT licensed</span>
+              <span className="socketBadge">✓ 100% offline</span>
             </div>
           </a>
-          <div style={{ textAlign: 'center', marginBottom: '40px', fontSize: '11px', color: '#475569' }}>Audited by Socket.dev</div>
+          <div style={{ textAlign: 'center', marginBottom: '40px', fontSize: '11px', color: '#475569' }}>100% offline · MIT licensed · npm published</div>
 
           {/* Terminal block — window with header dots + guaranteed black bg */}
           <div className="terminalBlock">
@@ -150,8 +150,8 @@ export default function Home(): React.JSX.Element {
               <p className="featureBody">Detects missing auth middleware. Fails CI on CRITICAL findings.</p>
             </div>
             <div className="featureCard">
-              <h3 className="featureTitle">SARIF + GitHub Action</h3>
-              <p className="featureBody">Native GitHub Security tab integration + PR comment bot.</p>
+              <h3 className="featureTitle">SARIF + GitLab CI</h3>
+              <p className="featureBody">Industry-standard SARIF output + drop-in GitLab CI integration.</p>
             </div>
             <div className="featureCard">
               <h3 className="featureTitle">--diff + --watch + Auto-spec</h3>

@@ -142,7 +142,7 @@ If the framework has framework-specific auth patterns, add them as a hardcoded l
 
 ### 3. Wire it into the framework selection
 
-Update `src/index.ts` and `src/action.ts`:
+Update `src/index.ts`:
 
 ```typescript
 // Add the import
@@ -158,7 +158,7 @@ import { scanKoa } from './scanners/koa';
 
 ### 4. Add framework auto-detection
 
-Update the `detectFramework()` function in `src/index.ts` and `src/action.ts`:
+Update the `detectFramework()` function in `src/index.ts`:
 
 ```typescript
 // e.g. if package.json contains 'koa', return 'koa'
@@ -257,7 +257,6 @@ Verify the scan doesn't crash and produces reasonable output.
   - `src/scanners/` — framework-specific route extractors
   - `src/parsers/` — spec file parsers
   - `src/formatters/` — output formatters
-  - `src/github/` — GitHub Action integration
   - `src/utils/` — shared utilities
   - `tests/` — mirrors `src/` structure
 

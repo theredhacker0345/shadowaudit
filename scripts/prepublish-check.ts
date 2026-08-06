@@ -168,7 +168,7 @@ async function main(): Promise<void> {
   // Parse the pack output to extract the file list.
   // npm pack prints lines like:
   //   npm notice 1.4kB  dist/index.js
-  //   npm notice 0.5kB  action.yml
+  //   npm notice 0.5kB  README.md
   // We extract the filename from each "npm notice" line.
   const fileList: string[] = [];
   for (const line of packOutput.split('\n')) {

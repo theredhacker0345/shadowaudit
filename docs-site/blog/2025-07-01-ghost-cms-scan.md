@@ -1,7 +1,7 @@
 ---
 slug: ghost-cms-scan
 title: "How shadowaudit found 269 shadow routes in Ghost CMS"
-authors: [darkmaster0345]
+authors: [theredhacker0345]
 tags: [case-study, express, ghost-cms, shadow-api]
 description: "Real-world scan results: 269 routes detected in Ghost CMS, 88% false positive reduction after v0.3.0's AST auth detection."
 ---

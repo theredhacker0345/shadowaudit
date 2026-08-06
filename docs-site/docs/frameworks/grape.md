@@ -216,10 +216,10 @@ shadowaudit --dir ./gitlabhq --framework rails --spec ./gitlabhq/doc/api/openapi
 ## CI integration
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v1.0.5
-  with:
-    dir: '.'
-    spec: './doc/api/openapi/openapi_v2.yaml'
-    framework: 'rails'
-    fail-on: 'critical'
+# .gitlab-ci.yml
+shadowaudit:
+  image: node:20
+  script:
+    - npm ci
+    - npx shadowaudit --dir . --spec ./doc/api/openapi/openapi_v2.yaml --framework rails --fail-on critical
 ```

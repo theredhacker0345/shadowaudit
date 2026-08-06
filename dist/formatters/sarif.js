@@ -114,7 +114,7 @@ function formatSarif(result) {
                     driver: {
                         name: 'shadowaudit',
                         version: TOOL_VERSION,
-                        informationUri: 'https://shadowaudit.github.io',
+                        informationUri: 'https://gitlab.com/theredhacker0345/shadowaudit',
                         rules: [RULE_CRITICAL, RULE_AUTHED],
                     },
                 },

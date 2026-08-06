@@ -45,7 +45,7 @@ export declare function extractSpecPrefixes(specRaw: unknown): SpecPrefixes;
  *
  * v0.5.1: Fixed BUG 4 — the safety net that returns 0 findings when
  * documentedRoutes is empty was also firing for legitimate specs with
- * empty paths (paths:{}). Now the caller (index.ts/action.ts) passes
+ * empty paths (paths:{}). Now the caller (index.ts) passes
  * an explicit `hasSpec` flag to distinguish:
  *   - No spec file provided → hasSpec=false → safety net fires (0 findings)
  *   - Spec file with empty paths:{} → hasSpec=true → all routes flagged
