@@ -4,6 +4,11 @@
 #   - Docusaurus docs site at /docs/
 #
 # Pages URL: https://theredhacker0345.gitlab.io/shadowaudit/
+#
+# IMPORTANT: The website only deploys when YOU trigger it — not on every push.
+# To deploy:
+#   Option A: Push a tag (git tag v1.2.0 && git push origin v1.2.0)
+#   Option B: Go to GitLab → CI/CD → Pipelines → Run pipeline → pick "deploy-pages" variable
 
 pages:
   stage: deploy
@@ -20,7 +25,10 @@ pages:
       - public
     expire_in: 1 week
   rules:
-    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
+    - if: $CI_PIPELINE_SOURCE == "web" && $DEPLOY_PAGES == "true"
+    - when: manual
+      allow_failure: true
   environment:
     name: pages
     url: https://theredhacker0345.gitlab.io/shadowaudit/
