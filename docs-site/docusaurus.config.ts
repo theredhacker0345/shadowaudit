@@ -10,7 +10,7 @@ const config: Config = {
   // Set the production url of your site here
   url: 'https://theredhacker0345.gitlab.io',
   // Set the /<baseUrl>/ pathname under which your site is served
-  baseUrl: '/shadowaudit/',
+  baseUrl: '/shadowaudit/docs/',
 
   // GitLab Pages deployment config
   organizationName: 'theredhacker0345',
