@@ -56,6 +56,7 @@ const spec_2 = require("./generators/spec");
 const diff_1 = require("./diff");
 const watch_1 = require("./watch");
 const comparator_2 = require("./comparator");
+const cloud_1 = require("./cloud");
 const program = new commander_1.Command();
 program
     .name('shadowaudit')
@@ -73,7 +74,9 @@ program
     .option('--reverse', 'v1.0.0+ — Find dead spec entries (routes in spec NOT in code)')
     .option('--coverage', 'v1.0.0+ — Score OpenAPI spec completeness (descriptions, params, responses, security)')
     .option('--ignore-paths <paths>', 'v1.0.1+ — Comma-separated paths to ignore (exact, /prefix/*, or * for all)')
-    .option('--allowlist <file>', 'v1.0.4+ — JSON file with public route patterns (downgrades CRITICAL → INFO)');
+    .option('--allowlist <file>', 'v1.0.4+ — JSON file with public route patterns (downgrades CRITICAL → INFO)')
+    .option('--cloud', 'v1.1.0+ — Push scan results to shadowaudit.dev dashboard (Pro tier)')
+    .option('--cloud-login <token>', 'v1.1.0+ — Save your shadowaudit.dev API token for --cloud');
 /**
  * Auto-detects the web framework of a project by inspecting dependency
  * manifest files. Returns null if no framework can be confidently detected.
@@ -205,6 +208,11 @@ async function detectFramework(dir) {
 async function main() {
     program.parse(process.argv);
     const options = program.opts();
+    // v1.1.0: --cloud-login saves the API token and exits (no scan needed)
+    if (options.cloudLogin !== undefined) {
+        (0, cloud_1.setCloudToken)(options.cloudLogin);
+        process.exit(0);
+    }
     // Build a Partial<Config> containing only flags that were actually provided.
     const cliFlags = {};
     if (options.dir !== undefined)
@@ -269,6 +277,8 @@ async function main() {
     logger_1.logger.info(`Fail on   : ${config.failOn}`);
     logger_1.logger.info(`Framework : ${frameworkDisplay}`);
     let scannedRoutes = [];
+    // v1.1.0: Track the comparison result for cloud upload
+    let result = undefined;
     // v0.7.0: --concurrency is parsed once and passed to whichever scanner runs.
     const concurrency = (0, parallel_1.normalizeConcurrency)(options.concurrency);
     /**
@@ -631,7 +641,7 @@ async function main() {
             }
             process.exit(reverseResult.deadSpecEntries.length > 0 ? 1 : 0);
         }
-        const result = (0, comparator_1.compareRoutes)(routes, documentedRoutes, {
+        result = (0, comparator_1.compareRoutes)(routes, documentedRoutes, {
             specBasePath: prefixes.basePath,
             specServerPrefix: prefixes.serverPrefix,
         });
@@ -798,6 +808,58 @@ async function main() {
     // v1.0.2: Feedback line — printed after all output, only in table format
     if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
         console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
+    }
+    // v1.1.0: Cloud upload + upgrade trigger
+    // If --cloud is set, push scan results to the dashboard.
+    // Always print the upgrade trigger line (non-intrusive, one line).
+    if (options.cloud === true) {
+        // Use 'as' to bypass TS control-flow narrowing (result may be assigned
+        // in a conditional block above, but TS incorrectly narrows to 'never')
+        const scanResult = result;
+        const findings = scanResult?.findings ?? [];
+        const payload = {
+            timestamp: new Date().toISOString(),
+            tool: 'shadowaudit',
+            version: package_json_1.version,
+            framework,
+            dir: config.dir || '.',
+            spec: config.spec || null,
+            stats: {
+                total: scannedRoutes.filter(r => r.method !== 'USE').length,
+                documented: scanResult?.stats?.documented ?? 0,
+                undocumented: findings.length,
+                critical: findings.filter(f => f.severity === 'CRITICAL').length,
+                high: findings.filter(f => f.severity === 'HIGH').length,
+                info: findings.filter(f => f.severity === 'INFO').length,
+            },
+            findings: findings.map(f => ({
+                severity: f.severity,
+                method: f.route.method,
+                path: f.route.path,
+                file: f.route.file,
+                line: f.route.line,
+                hasAuth: f.route.hasAuth,
+                reason: f.reason,
+            })),
+            scannedRoutes: scannedRoutes.filter(r => r.method !== 'USE').map(r => ({
+                method: r.method,
+                path: r.path,
+                file: r.file,
+                line: r.line,
+                hasAuth: r.hasAuth,
+            })),
+        };
+        logger_1.logger.info('Uploading scan results to shadowaudit.dev...');
+        const uploadResult = await (0, cloud_1.uploadScan)(payload);
+        if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
+            (0, cloud_1.printUpgradeTrigger)(uploadResult);
+        }
+    }
+    else {
+        // Even without --cloud, print the upgrade trigger (the monetization hook)
+        if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
+            (0, cloud_1.printUpgradeTrigger)();
+        }
     }
     process.exit(initialExitCode);
 }
