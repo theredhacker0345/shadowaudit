@@ -796,53 +796,147 @@ section {
   overflow: hidden;
   padding: 0;
   border-top: 1px solid var(--line);
+  background: rgba(10,10,10,0.6);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .footer-marquee-track {
   display: flex;
   white-space: nowrap;
   animation: marquee-scroll 25s linear infinite;
-  padding: 32px 0;
+  padding: 40px 0;
 }
+
+.footer-marquee-track:hover { animation-play-state: paused; }
 
 .footer-marquee-text {
   font-family: var(--serif);
-  font-size: clamp(32px, 5vw, 64px);
+  font-size: clamp(36px, 6vw, 72px);
   font-weight: 300;
-  color: rgba(245,245,245,0.08);
+  color: rgba(245,245,245,0.35);
   letter-spacing: -0.02em;
   padding: 0 48px;
   font-style: italic;
+  transition: color 0.3s ease;
 }
 
-.footer-marquee-text .sep { color: rgba(245,245,245,0.15); font-style: normal; }
+.footer-marquee-text:hover { color: rgba(245,245,245,0.7); }
+
+.footer-marquee-text .sep { color: rgba(245,245,245,0.5); font-style: normal; padding: 0 8px; }
 
 footer {
   padding: clamp(64px, 8vw, 100px) clamp(24px, 6vw, 80px) 40px;
   border-top: 1px solid var(--line);
+  background: rgba(10,10,10,0.7);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.footer-cta {
+  text-align: center;
+  margin-bottom: 80px;
+  padding-bottom: 60px;
+  border-bottom: 1px solid var(--line);
+}
+
+.footer-cta h2 {
+  font-family: var(--serif);
+  font-size: clamp(36px, 5vw, 64px);
+  font-weight: 300;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--text);
+  margin-bottom: 20px;
+}
+
+.footer-cta h2 em { font-style: italic; }
+
+.footer-cta p {
+  font-family: var(--sans);
+  font-size: 15px;
+  color: var(--muted);
+  margin-bottom: 36px;
+  max-width: 480px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.footer-cta-actions {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.footer-cta-btn {
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 16px 36px;
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.footer-cta-btn.primary {
+  background: var(--text);
+  color: var(--bg);
+  border: 1px solid var(--text);
+}
+
+.footer-cta-btn.primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(245,245,245,0.15);
+}
+
+.footer-cta-btn.secondary {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+
+.footer-cta-btn.secondary:hover {
+  border-color: var(--text);
+  background: rgba(245,245,245,0.03);
+  transform: translateY(-2px);
 }
 
 .footer-top {
   display: grid;
   grid-template-columns: 2fr 1fr 1fr 1fr;
   gap: clamp(32px, 4vw, 64px);
-  margin-bottom: 80px;
+  margin-bottom: 60px;
 }
 
 .footer-brand .logo {
   font-family: var(--serif);
-  font-size: 24px;
+  font-size: 28px;
   font-weight: 400;
   color: var(--text);
-  margin-bottom: 12px;
+  margin-bottom: 16px;
+  letter-spacing: -0.01em;
 }
 
 .footer-brand .tagline {
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: 14px;
   color: var(--muted);
-  max-width: 240px;
-  line-height: 1.6;
+  max-width: 280px;
+  line-height: 1.7;
+  margin-bottom: 24px;
+}
+
+.footer-brand .origin {
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+  padding-top: 16px;
+  border-top: 1px solid var(--faint);
+  max-width: 280px;
 }
 
 .footer-col h4 {
@@ -852,19 +946,23 @@ footer {
   letter-spacing: 0.15em;
   text-transform: uppercase;
   color: var(--muted);
-  margin-bottom: 20px;
+  margin-bottom: 24px;
 }
 
 .footer-col a {
   display: block;
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
-  padding: 6px 0;
-  transition: color 0.2s;
+  padding: 8px 0;
+  transition: transform 0.3s ease, color 0.3s ease;
+  will-change: transform;
 }
 
-.footer-col a:hover { color: var(--muted); }
+.footer-col a:hover {
+  color: var(--muted);
+  transform: translateX(6px);
+}
 
 .footer-bottom {
   display: flex;
@@ -878,7 +976,7 @@ footer {
 
 .footer-copy {
   font-family: var(--sans);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   letter-spacing: 0.05em;
 }
@@ -1243,10 +1341,19 @@ footer {
 </div>
 
 <footer>
+  <div class="footer-cta">
+    <h2>Stop shipping <em>shadow routes</em>.</h2>
+    <p>The average data breach costs $4.45M. A single unauthenticated shadow route can be the entry point. Scan your codebase in the next 5 minutes.</p>
+    <div class="footer-cta-actions">
+      <button class="footer-cta-btn primary" onclick="copyText('npm install -g shadowaudit')">npm install -g shadowaudit</button>
+      <a href="https://gitlab.com/theredhacker0345/shadowaudit" target="_blank" rel="noopener" class="footer-cta-btn secondary">view source ↗</a>
+    </div>
+  </div>
   <div class="footer-top">
     <div class="footer-brand">
       <div class="logo">shadowaudit</div>
       <div class="tagline">Find the APIs your docs forgot. Static analysis for shadow routes, built for CI.</div>
+      <div class="origin">Built in Karachi, Pakistan · MIT licensed</div>
     </div>
     <div class="footer-col">
       <h4>product</h4>
@@ -1271,9 +1378,9 @@ footer {
     </div>
   </div>
   <div class="footer-bottom">
-    <div class="footer-copy">© 2026 shadowaudit — MIT licensed — built in Karachi</div>
+    <div class="footer-copy">© 2026 shadowaudit — MIT licensed</div>
     <div class="footer-badges">
-      <span class="footer-badge">v1.1.0</span>
+      <span class="footer-badge">v1.1.4</span>
       <span class="footer-badge">415 tests</span>
       <span class="footer-badge">MIT</span>
     </div>
@@ -1467,7 +1574,7 @@ if (window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
     });
   });
 
-  var magnetics = document.querySelectorAll('.install-cmd, .plan-btn.primary, .nav-cta, .plan-btn.secondary');
+  var magnetics = document.querySelectorAll('.install-cmd, .plan-btn.primary, .nav-cta, .plan-btn.secondary, .footer-cta-btn');
   magnetics.forEach(function(el) {
     el.addEventListener('mousemove', function(e) {
       var r = el.getBoundingClientRect();
@@ -1614,8 +1721,16 @@ if (window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
   gsap.fromTo('.footer-marquee-text',
     { opacity: 0 },
     {
-      opacity: 0.08, duration: 1.2,
+      opacity: 0.35, duration: 1.2,
       scrollTrigger: { trigger: '.footer-marquee', start: 'top 90%' }
+    }
+  );
+
+  gsap.fromTo('.footer-cta',
+    { opacity: 0, y: 40 },
+    {
+      opacity: 1, y: 0, duration: 0.8, ease: 'power2.out',
+      scrollTrigger: { trigger: '.footer-cta', start: 'top 85%' }
     }
   );
 
