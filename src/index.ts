@@ -24,6 +24,7 @@ import { Config, Route, Finding, ComparisonResult } from './types';
 import { watchDirectory, installCleanExit } from './watch';
 import { reverseCompareRoutes, scoreSpecCoverage } from './comparator';
 import { uploadScan, printUpgradeTrigger, setCloudToken, CloudScanPayload } from './cloud';
+import { generateABOM, signABOM, formatABOMSummary, ABOMManifest } from './abom';
 
 const program = new Command();
 
@@ -45,7 +46,10 @@ program
   .option('--ignore-paths <paths>', 'v1.0.1+ — Comma-separated paths to ignore (exact, /prefix/*, or * for all)')
   .option('--allowlist <file>', 'v1.0.4+ — JSON file with public route patterns (downgrades CRITICAL → INFO)')
   .option('--cloud', 'v1.1.0+ — Push scan results to shadowaudit.dev dashboard (Pro tier)')
-  .option('--cloud-login <token>', 'v1.1.0+ — Save your shadowaudit.dev API token for --cloud');
+  .option('--cloud-login <token>', 'v1.1.0+ — Save your shadowaudit.dev API token for --cloud')
+  .option('--abom', 'v1.2.0+ — Generate API Bill of Materials (ABOM) manifest')
+  .option('--abom-sign <key>', 'v1.2.0+ — Sign the ABOM with an ed25519 private key file')
+  .option('--abom-output <path>', 'v1.2.0+ — Output path for ABOM manifest (default: ./abom.json)');
 
 /**
  * Auto-detects the web framework of a project by inspecting dependency
@@ -831,6 +835,42 @@ async function main(): Promise<void> {
   // v1.0.2: Feedback line — printed after all output, only in table format
   if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
     console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
+  }
+
+  // v1.2.0: ABOM (API Bill of Materials) generation
+  if (options.abom === true) {
+    const scanResult = result as ComparisonResult | undefined;
+    const findings = scanResult?.findings ?? [];
+
+    const documentedPaths = new Set<string>();
+    if (scanResult?.documentedRoutes) {
+      for (const dr of scanResult.documentedRoutes) {
+        documentedPaths.add(dr.path);
+      }
+    }
+
+    const manifest = generateABOM(scannedRoutes, findings, {
+      framework,
+      directory: config.dir || '.',
+      specFile: config.spec || null,
+      toolVersion: PKG_VERSION,
+      documentedPaths,
+    });
+
+    const signedManifest = options.abomSign
+      ? signABOM(manifest, options.abomSign)
+      : manifest;
+
+    const outputPath = options.abomOutput || './abom.json';
+    fs.writeFileSync(outputPath, JSON.stringify(signedManifest, null, 2));
+
+    if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
+      console.log(formatABOMSummary(signedManifest));
+      logger.success(`ABOM manifest written to ${outputPath}`);
+    } else {
+      // In machine-readable mode, still write the file but don't print summary
+      logger.info(`ABOM manifest written to ${outputPath}`);
+    }
   }
 
   // v1.1.0: Cloud upload + upgrade trigger
