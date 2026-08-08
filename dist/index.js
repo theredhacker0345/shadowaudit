@@ -369,8 +369,8 @@ async function main() {
         process.exit(2);
     }
     if (!config.spec && !options.watch && !options.coverage) {
-        // v1.0.5: --coverage, --allowlist, and --format json/markdown don't need --spec
-        if (options.coverage || options.allowlist || config.format === 'json' || config.format === 'markdown') {
+        // v1.0.5: --coverage, --allowlist, --abom, and --format json/markdown don't need --spec
+        if (options.coverage || options.allowlist || options.abom || config.format === 'json' || config.format === 'markdown') {
             // Don't exit — let the code flow to scan-only output
         }
         else {
@@ -499,7 +499,8 @@ async function main() {
                 scannedRoutes: scannedRoutes.filter(r => r.method !== 'USE'),
             };
             console.log(JSON.stringify(scanOutput, null, 2));
-            process.exit(0);
+            if (!options.abom)
+                process.exit(0);
         }
         else if (config.format === 'markdown') {
             console.log = origConsoleLog;
@@ -517,7 +518,8 @@ async function main() {
                 lines.push(`\n*...and ${scannedRoutes.length - 50} more routes*`);
             }
             console.log(lines.join('\n'));
-            process.exit(0);
+            if (!options.abom)
+                process.exit(0);
         }
         else {
             // Table format — show route list
@@ -542,7 +544,10 @@ async function main() {
             }
             // In table mode, always show feedback line
             console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
-            process.exit(0);
+            // v1.2.2: Don't exit if --abom is set — let the code flow to ABOM generation
+            if (!options.abom) {
+                process.exit(0);
+            }
         }
     }
     // v0.7.0: Extracted into a function so --watch can call it on every file-change event.

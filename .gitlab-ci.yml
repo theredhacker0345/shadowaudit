@@ -1,25 +1,19 @@
 # GitLab CI configuration for shadowaudit
-# Deploys:
-#   - Landing page (public-root/index.html) as the homepage
-#   - Docusaurus docs site at /docs/
+# Deploys the landing page + blog to GitLab Pages
 #
 # Pages URL: https://theredhacker0345.gitlab.io/shadowaudit/
 #
 # The website only deploys when YOU trigger it — not on every push.
 # To deploy:
-#   Option A: Push a tag (git tag v1.2.0 && git push origin v1.2.0)
-#   Option B: GitLab UI → CI/CD → Pipelines → Run pipeline → click "play" button on the pages job
+#   Option A: Push a tag (git tag v1.2.2 && git push origin v1.2.2)
+#   Option B: GitLab UI → CI/CD → Pipelines → click "play" button on the pages job
 
 pages:
   stage: deploy
-  image: node:20
+  image: alpine:latest
   script:
     - mkdir -p public
     - cp -r public-root/. public/
-    - cd docs-site
-    - npm ci
-    - npm run build
-    - mv build ../public/docs
   artifacts:
     paths:
       - public

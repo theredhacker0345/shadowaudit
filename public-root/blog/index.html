@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blog — shadowaudit</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400&family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0A0A0A;--text:#F5F5F5;--muted:#666;--faint:#1A1A1A;--line:#222;--serif:'Fraunces',Georgia,serif;--sans:'Inter',sans-serif}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:300;font-size:16px;line-height:1.7;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+::selection{background:var(--text);color:var(--bg)}
+nav{position:fixed;top:0;left:0;right:0;z-index:100;height:72px;padding:0 clamp(24px,6vw,80px);display:flex;align-items:center;justify-content:space-between;background:rgba(10,10,10,0.85);backdrop-filter:blur(20px);border-bottom:1px solid var(--line)}
+.nav-logo{font-family:var(--serif);font-size:20px;font-weight:400;letter-spacing:-.01em}
+.nav-links{display:flex;align-items:center;gap:40px}
+.nav-links a{font-size:13px;color:var(--muted);transition:color .2s}
+.nav-links a:hover{color:var(--text)}
+.nav-cta{font-size:13px;padding:12px 28px;border:1px solid var(--line);transition:all .3s}
+.nav-cta:hover{border-color:var(--text);background:var(--text);color:var(--bg)}
+@media(max-width:768px){.nav-links{display:none}}
+.blog-header{padding:160px clamp(24px,6vw,80px) 60px;border-bottom:1px solid var(--line)}
+.blog-header h1{font-family:var(--serif);font-size:clamp(40px,6vw,80px);font-weight:300;line-height:1;letter-spacing:-.03em;margin-bottom:16px}
+.blog-header p{font-size:16px;color:var(--muted);max-width:500px}
+.blog-list{padding:60px clamp(24px,6vw,80px) 120px;max-width:900px}
+.blog-post-preview{padding:40px 0;border-bottom:1px solid var(--line);transition:padding-left .3s}
+.blog-post-preview:hover{padding-left:16px}
+.blog-post-preview .date{font-size:12px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:12px}
+.blog-post-preview h2{font-family:var(--serif);font-size:clamp(24px,3vw,36px);font-weight:300;letter-spacing:-.02em;margin-bottom:12px;line-height:1.2}
+.blog-post-preview h2 em{font-style:italic}
+.blog-post-preview .excerpt{font-size:15px;color:var(--muted);max-width:600px;line-height:1.7}
+.blog-post-preview .read-more{font-size:13px;color:var(--muted);margin-top:16px;display:inline-block;transition:color .2s}
+.blog-post-preview:hover .read-more{color:var(--text)}
+footer{padding:60px clamp(24px,6vw,80px) 40px;border-top:1px solid var(--line)}
+footer .footer-copy{font-size:12px;color:var(--muted);text-align:center}
+</style>
+</head>
+<body>
+<nav>
+<a href="/" class="nav-logo">shadowaudit</a>
+<div class="nav-links">
+<a href="/#frameworks">frameworks</a>
+<a href="/#how">how it works</a>
+<a href="/#pricing">pricing</a>
+<a href="/blog/">blog</a>
+<a href="https://gitlab.com/theredhacker0345/shadowaudit" target="_blank">docs ↗</a>
+<a href="https://www.npmjs.com/package/shadowaudit" target="_blank">npm ↗</a>
+</div>
+<a href="/#install" class="nav-cta">get started</a>
+</nav>
+<section class="blog-header">
+<h1>Blog</h1>
+<p>Case studies, release notes, and deep dives into API security scanning.</p>
+</section>
+<section class="blog-list">
+<div class="blog-post-preview">
+<div class="date">August 8, 2026 · v1.2.0</div>
+<h2>API Bill of Materials: The <em>SBOM</em> for your API surface</h2>
+<p class="excerpt">Introducing ABOM — a cryptographically signed, versioned, diffable manifest of every API route in your codebase. The API equivalent of SBOM, emitted from CI on every deploy. Plus: composite risk scoring (0-100 per route) and ed25519 signing.</p>
+<a href="/blog/v1.2.0-abom-api-bill-of-materials.html" class="read-more">read more →</a>
+</div>
+<div class="blog-post-preview">
+<div class="date">July 31, 2026 · v1.0.5</div>
+<h2>98.2% false-positive reduction on <em>Mastodon</em></h2>
+<p class="excerpt">How we went from 505 false-positive CRITICAL findings on Mastodon to just 9 — through 7 rounds of adversarial testing and 5 patches. The journey from a noisy scanner to a production-ready tool.</p>
+<a href="/blog/v1.0.5-98-percent-false-positive-reduction.html" class="read-more">read more →</a>
+</div>
+<div class="blog-post-preview">
+<div class="date">July 17, 2026 · v0.9.0</div>
+<h2>Grape API Scanner + auditing <em>Mastodon and GitLab</em></h2>
+<p class="excerpt">How we built a Grape API parser, expanded Rails concerns, and scanned two of the largest Ruby codebases on earth. 2,449 routes detected in GitLab, 1,017 from Grape alone.</p>
+<a href="/blog/v0.9.0-grape-scanner-gitlab-mastodon.html" class="read-more">read more →</a>
+</div>
+<div class="blog-post-preview">
+<div class="date">July 1, 2026 · Case Study</div>
+<h2>How shadowaudit found 269 shadow routes in <em>Ghost CMS</em></h2>
+<p class="excerpt">Real-world scan results: 269 routes detected in Ghost CMS, 88% false positive reduction after v0.3.0's AST auth detection. The scan that directly shaped the roadmap.</p>
+<a href="/blog/ghost-cms-scan.html" class="read-more">read more →</a>
+</div>
+</section>
+<footer>
+<div class="footer-copy">© 2026 shadowaudit — MIT licensed — built in Karachi</div>
+</footer>
+</body>
+</html>
