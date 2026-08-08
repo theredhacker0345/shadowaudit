@@ -46,6 +46,8 @@ shadowaudit runs in your CI pipeline, on every PR, before merge.
 ## Key features
 
 - **8 frameworks** — Express.js, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot (with auto-detection)
+- **API Bill of Materials (ABOM)** — Cryptographically signed, versioned, diffable route manifest (v1.2.0+)
+- **Composite Risk Score** — 0-100 per route, prioritized findings (v1.2.0+)
 - **`--diff` mode** — Show only NEW findings since last scan (perfect for PR workflows)
 - **`--watch` mode** — Re-scan automatically on file save (dev-time feedback, debounced 300ms)
 - **`--generate-spec`** — Don't have an OpenAPI spec? Generate one from your code
@@ -65,6 +67,7 @@ shadowaudit runs in your CI pipeline, on every PR, before merge.
 - **NestJS scanner** — @Controller + @Get/@Post decorators, @UseGuards, @Public() override, @Version() (v0.7.0+)
 - **Rails scanner** — config/routes.rb parser: namespace, scope, resources, member/collection, devise_for (v0.8.0+)
 - **Spring Boot scanner** — @RestController + @GetMapping/@PostMapping, class-level @RequestMapping, Spring Security @PreAuthorize/@Secured (v1.1.0+)
+- **ABOM diff engine** — `--abom-diff <a> <b>` reports added/removed/auth-changed/risk-changed routes between two signed manifests; ed25519 signing via `--abom-sign` (v1.2.0+)
 
 ## Next steps
 

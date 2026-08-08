@@ -1,10 +1,10 @@
 # shadowaudit Roadmap
 
-**Current version:** v1.1.0 (415 tests, 8 frameworks [Express, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot], adversarial QA gauntlet, 0% false-positive rate on Spring PetClinic, 98.2% false-positive reduction on Mastodon)
+**Current version:** v1.2.0 (435 tests, 8 frameworks [Express, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot], ABOM (API Bill of Materials) + composite risk scoring, adversarial QA gauntlet, 0% false-positive rate on Spring PetClinic, 98.2% false-positive reduction on Mastodon)
 
 **License:** MIT (free, forever — no paid tiers currently planned)
 
-## What's shipped (v0.1.0 → v1.1.0)
+## What's shipped (v0.1.0 → v1.2.0)
 
 | Version | Key features |
 |---------|-------------|
@@ -30,6 +30,7 @@
 | v1.0.4 | **97.4% false-positive reduction** — Module-nested parent class resolution (`module Admin; class X < BaseController`), `resources :name do` regex fix (no comma form), `module:` modifier on individual resources, `--allowlist` flag (configurable public route patterns), expanded test/mock file exclusion. Mastodon: 505 → 13 CRITICAL. |
 | v1.0.5 | **98.2% false-positive reduction** — 9 new auth patterns (`require_moderator_or_admin_permissions`, `requires_login`, `after_action :verify_authorized`, `AdminConstraint`, `authenticate`), scope bare path form (`scope '/tag' do`), redirect detection in `with_options`, framework detection priority (Gemfile before package.json), `--format json` without `--spec` (scan-only mode), `--allowlist` without `--spec`. Mastodon: 505 → 9 CRITICAL (with allowlist). Auth detection: 96 → 736 routes (7.7× improvement). |
 | v1.1.0 | **Spring Boot scanner (8th framework)** — Java parser for `@RestController`/`@Controller`: all 5 shortcut method annotations (`@GetMapping`/`@PostMapping`/`@PutMapping`/`@DeleteMapping`/`@PatchMapping`), generic `@RequestMapping` with `method=` parameter, class-level `@RequestMapping` base path prefix, bare `@RequestMapping` → `ANY` method, Spring Security auth (`@PreAuthorize`/`@PostAuthorize`/`@Secured`/`@RolesAllowed`), class-level auth inheritance, auth annotations above OR below route, `value={...}` array path syntax, auto-detection via `pom.xml`/`build.gradle`, skips `target/`/`build/`/`src/test/java/`, non-public methods skipped, `//` and `/* */` comments stripped. Brutal adversarial QA: 27 tests targeting 13 weaknesses (5 fixed, 4 documented as limitations). Real-world validated on Spring PetClinic: 17/17 routes detected, 0% false-positive rate. 415 total tests (was 388). |
+| v1.2.0 | **ABOM (API Bill of Materials) + Risk Scoring** — API Bill of Materials (abom-1.0 schema): cryptographically signed, versioned, diffable route manifest. Composite Risk Score (0-100 per route): undocumented (+30), no-auth (+25), dynamic-param/BOLA (+10), sensitive-path (+15), destructive-method (+10), undocumented-and-unauthenticated (+10). New flags: --abom, --abom-sign, --abom-output. ABOM diff engine (added/removed/auth-changed/risk-changed). ed25519 signing. 20 new tests. |
 
 ### All issues closed
 - ✅ #1 — Mount prefix reconciliation (Express, FastAPI, Django all working)
@@ -38,12 +39,47 @@
 - ✅ #4 — False positive rate on auth detection
 - ✅ #5 — Configuration documentation
 - ✅ #6 — Spring Boot framework support (v1.1.0)
+- ✅ #7 — ABOM (API Bill of Materials)
 
 ---
 
-## What's new in v1.1.0
+## What's new in v1.2.0
 
-### Spring Boot scanner (`src/scanners/springboot.ts`)
+### API Bill of Materials (ABOM) + Composite Risk Scoring
+
+The API equivalent of an SBOM. shadowaudit now emits a cryptographically signed, versioned, diffable manifest of every route it discovers — the **ABOM** (`abom-1.0` schema). Each route is scored on a 0-100 composite risk scale so teams can triage by impact instead of by raw route count.
+
+**ABOM (`abom-1.0` schema):**
+- Versioned manifest — every ABOM carries a `version` field and a generated timestamp
+- Cryptographically signed with **ed25519** (`--abom-sign`, `ABOM_SIGNING_KEY` env var)
+- Diffable — `--abom-diff <a> <b>` reports added/removed/auth-changed/risk-changed routes between two ABOM files
+- Output to stdout or file (`--abom-output <path>`)
+- Designed for CI artifacts: sign once, attach to release, verify downstream
+
+**Composite Risk Score (0-100 per route):**
+
+| Factor | Weight |
+|--------|--------|
+| Undocumented route (not in spec) | +30 |
+| No auth middleware detected | +25 |
+| Sensitive path (admin/user/auth/payment) | +15 |
+| Dynamic parameter / BOLA candidate (`{id}`, `:id`) | +10 |
+| Destructive method (DELETE, PUT on collection) | +10 |
+| Undocumented AND unauthenticated (combined) | +10 |
+
+Severity bands: 0-29 INFO · 30-59 MEDIUM · 60-79 HIGH · 80-100 CRITICAL.
+
+**New CLI flags:**
+- `--abom` — Generate an ABOM alongside the normal scan output
+- `--abom-sign` — Sign the ABOM with the ed25519 key in `ABOM_SIGNING_KEY`
+- `--abom-output <path>` — Write the ABOM to a file (defaults to stdout)
+- `--abom-diff <a> <b>` — Diff two ABOM files (added/removed/auth-changed/risk-changed)
+
+**Test coverage:**
+- 20 new tests covering ABOM generation, schema validation, ed25519 signing/verification, risk-score computation, and the diff engine
+- 435 total tests (was 415)
+
+### Spring Boot scanner (`src/scanners/springboot.ts`) _(originally shipped in v1.1.0)_
 
 The #1 user-requested framework. Spring Boot is the most popular enterprise Java web framework — used by banks, healthcare, and government. This release opens up the entire enterprise Java market.
 
@@ -89,7 +125,7 @@ The #1 user-requested framework. Spring Boot is the most popular enterprise Java
 **Test coverage:**
 - 22 functional tests (`tests/scanners/springboot.test.ts`)
 - 27 brutal adversarial tests (`tests/scanners/springboot-brutal.test.ts`) targeting 13 weaknesses
-- 415 total tests (was 388)
+- 415 total tests at v1.1.0 (was 388); 435 total tests at v1.2.0
 
 ### Known limitations (documented for future versions)
 
@@ -104,6 +140,11 @@ The #1 user-requested framework. Spring Boot is the most popular enterprise Java
 | Spring Data REST | `@RepositoryRestResource` auto-exposed endpoints not detected | None yet |
 | Actuator endpoints | `@Endpoint` + `@ReadOperation` not detected | None yet |
 | `@ResponseBody` in signature | Method name shows as `unknown()` when `@ResponseBody` is between `public` and return type | Cosmetic — route still detected |
+| ABOM key management | User must generate and manage ed25519 keys out-of-band; shadowaudit does not provision a keychain | Set `ABOM_SIGNING_KEY` env var in CI; rotate via standard key-management practices |
+| ABOM schema portability | `abom-1.0` is a shadowaudit-specific schema, not a recognized industry standard | Convert to OpenAPI/SBOM downstream if interop is required |
+| Risk score weights are fixed | The 0-100 composite weights (30/25/15/10/10/10) are not per-org configurable | Tune CI `--fail-on` thresholds against the score bands instead |
+| ABOM diff scope | `--abom-diff` reports route-level changes only (added/removed/auth-changed/risk-changed); no response-schema diff | Use `--diff` for finding-level deltas between scans |
+| ABOM excludes response schemas | The manifest captures routes, methods, auth, and risk — not request/response bodies | Pair with `--generate-spec` for a richer OpenAPI artifact |
 
 ---
 
@@ -111,7 +152,7 @@ The #1 user-requested framework. Spring Boot is the most popular enterprise Java
 
 The previous roadmap mentioned paid Pro/Team/Enterprise tiers starting at v1.0.0. **That plan has been shelved.** shadowaudit will remain 100% MIT-licensed, free, and community-driven for the foreseeable future. If monetization happens later, it will be a separate hosted service (SaaS dashboard), NOT a paid CLI tier.
 
-### v1.2.0 — More frameworks + scanner improvements
+### v1.3.0 — More frameworks + scanner improvements
 
 **Priority: Expand language coverage**
 
@@ -128,7 +169,7 @@ The previous roadmap mentioned paid Pro/Team/Enterprise tiers starting at v1.0.0
 
 **Tests target: 500+**
 
-### v1.3.0 — Deeper analysis
+### v1.4.0 — Deeper analysis
 
 **Priority: Go beyond route detection**
 
@@ -139,19 +180,19 @@ The previous roadmap mentioned paid Pro/Team/Enterprise tiers starting at v1.0.0
 
 **Tests target: 600+**
 
-### v1.4.0 — CI/CD integrations
+### v1.5.0 — CI/CD integrations
 
 **Priority: Make it drop-in for every major CI**
 
 - **GitLab CI Component** — publish to GitLab CI/CD Catalog for one-line `include:` usage
 - **GitHub Actions** — already supported, improve PR comment bot with diff mode
-- **CircleCI orb** — `circleci/shadowaudit@1.4.0`
+- **CircleCI orb** — `circleci/shadowaudit@1.5.0`
 - **Jenkins plugin** — pipeline step for Jenkins
 - **Azure DevOps extension** — pipeline task
 
 **Tests target: 650+**
 
-### v1.5.0+ — Community-driven
+### v1.6.0+ — Community-driven
 
 **Priority: Listen to users**
 

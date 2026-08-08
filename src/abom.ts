@@ -119,12 +119,17 @@ export function calculateRiskScore(route: Route, documented: boolean): {
   }
 
   const lowerPath = route.path.toLowerCase();
-  if (/admin|debug|internal|test|dev|temp|debug|reset|seed|purge|export|dump/.test(lowerPath)) {
+  const pathSegments = lowerPath.split('/').filter(Boolean);
+  const isSensitive = pathSegments.some((seg) =>
+    /^(admin|debug|internal|test|dev|temp|reset|seed|purge|export|dump)$/i.test(seg)
+  );
+  if (isSensitive) {
     score += 15;
     factors.push('sensitive-path');
   }
 
-  if (route.method === 'DELETE' || route.method === 'PUT') {
+  const upperMethod = route.method.toUpperCase();
+  if (upperMethod === 'DELETE' || upperMethod === 'PUT') {
     score += 10;
     factors.push('destructive-method');
   }
@@ -154,7 +159,7 @@ export function generateABOM(
   const documentedPaths = options.documentedPaths || new Set<string>();
 
   const abomRoutes: ABOMRoute[] = routes
-    .filter((r) => r.method !== 'USE')
+    .filter((r) => r.method.toUpperCase() !== 'USE')
     .map((route) => {
       const documented = isDocumented(route, documentedPaths);
       const { score, factors } = calculateRiskScore(route, documented);
@@ -249,8 +254,8 @@ function isDocumented(route: Route, documentedPaths: Set<string>): boolean {
  */
 function normalizePath(p: string): string {
   return p
+    .replace(/<(?:\w+:)?(\w+)>/g, '{$1}')
     .replace(/:[^/]+/g, (m) => `{${m.slice(1)}}`)
-    .replace(/<[^>]+>/g, (m) => `{${m.replace(/^\W+|\W+$/g, '')}}`)
     .replace(/\[[^\]]+\]/g, (m) => `{${m.slice(1, -1)}}`);
 }
 
@@ -273,9 +278,12 @@ export function signABOM(
     const privateKey = fs.readFileSync(privateKeyPath, 'utf-8');
     const publicKey = crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'pem' }).toString();
 
+    const signedAt = new Date().toISOString();
+
     const payload = JSON.stringify({
       schema: manifest.schema,
       generatedAt: manifest.generatedAt,
+      signedAt: signedAt,
       project: manifest.project,
       stats: manifest.stats,
       routes: manifest.routes,
@@ -290,7 +298,7 @@ export function signABOM(
       algorithm: 'ed25519',
       publicKey: publicKey,
       signature: signature,
-      signedAt: new Date().toISOString(),
+      signedAt: signedAt,
     };
 
     logger.success('ABOM signed with ed25519');
@@ -314,6 +322,7 @@ export function verifyABOM(manifest: ABOMManifest): boolean {
     const payload = JSON.stringify({
       schema: manifest.schema,
       generatedAt: manifest.generatedAt,
+      signedAt: manifest.signature.signedAt,
       project: manifest.project,
       stats: manifest.stats,
       routes: manifest.routes,
