@@ -103,7 +103,7 @@ nav.scrolled {
   font-family: var(--sans);
   font-size: 13px;
   font-weight: 400;
-  color: var(--muted);
+  color: #999999;
   transition: color 0.2s;
   position: relative;
 }
@@ -116,19 +116,18 @@ nav.scrolled {
   font-weight: 400;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text);
+  color: var(--bg);
   padding: 12px 28px;
-  border: 1px solid var(--line);
+  background: var(--text);
+  border: 1px solid var(--text);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
   overflow: hidden;
 }
 
 .nav-cta:hover {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
   transform: translateY(-1px);
+  box-shadow: 0 4px 20px rgba(245,245,245,0.2);
 }
 
 .nav-toggle {
@@ -266,16 +265,21 @@ section {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 24px;
-  border-bottom: 1px solid var(--line);
-  transition: border-color 0.2s;
+  padding: 16px 28px;
+  border: 1px solid #444;
+  background: rgba(255,255,255,0.03);
+  transition: all 0.3s;
   will-change: transform;
 }
 
-.install-cmd:hover { border-color: var(--text); }
+.install-cmd:hover {
+  border-color: var(--text);
+  background: rgba(245,245,245,0.06);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+}
 
-.install-cmd .prompt { font-family: var(--sans); font-size: 14px; color: var(--muted); }
-.install-cmd .cmd { font-family: var(--sans); font-size: 14px; color: var(--text); }
+.install-cmd .prompt { font-family: var(--sans); font-size: 14px; color: #888; }
+.install-cmd .cmd { font-family: var(--sans); font-size: 14px; color: var(--text); font-weight: 400; }
 .install-cmd .copied {
   position: absolute;
   right: 0;
@@ -291,8 +295,8 @@ section {
 
 .hero-link {
   font-family: var(--sans);
-  font-size: 13px;
-  color: var(--muted);
+  font-size: 14px;
+  color: #999;
   transition: color 0.2s;
   display: flex;
   align-items: center;
@@ -748,28 +752,30 @@ section {
 }
 
 .plan-btn.secondary {
-  border: 1px solid var(--line);
-  color: var(--muted);
-  background: transparent;
+  border: 1px solid #444;
+  color: #ccc;
+  background: rgba(255,255,255,0.02);
 }
 
 .plan-btn.secondary:hover {
   border-color: var(--text);
   color: var(--text);
-  background: rgba(245,245,245,0.03);
+  background: rgba(245,245,245,0.08);
   transform: translateY(-2px);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
 }
 
 .plan-btn.primary {
   background: var(--text);
   color: var(--bg);
   border: 1px solid var(--text);
+  font-weight: 500;
 }
 
 .plan-btn.primary:hover {
   opacity: 1;
   transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(245,245,245,0.15);
+  box-shadow: 0 8px 32px rgba(245,245,245,0.3);
 }
 
 .plan-btn::after {
@@ -885,23 +891,26 @@ footer {
   background: var(--text);
   color: var(--bg);
   border: 1px solid var(--text);
+  font-weight: 500;
 }
 
 .footer-cta-btn.primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(245,245,245,0.15);
+  box-shadow: 0 8px 32px rgba(245,245,245,0.3);
 }
 
 .footer-cta-btn.secondary {
-  background: transparent;
-  color: var(--text);
-  border: 1px solid var(--line);
+  background: rgba(255,255,255,0.02);
+  color: #ccc;
+  border: 1px solid #444;
 }
 
 .footer-cta-btn.secondary:hover {
   border-color: var(--text);
-  background: rgba(245,245,245,0.03);
+  color: var(--text);
+  background: rgba(245,245,245,0.08);
   transform: translateY(-2px);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
 }
 
 .footer-top {
