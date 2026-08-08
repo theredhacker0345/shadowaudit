@@ -15,7 +15,7 @@ pages:
   image: node:20
   script:
     - mkdir -p public
-    - cp public-root/index.html public/index.html
+    - cp -r public-root/. public/
     - cd docs-site
     - npm ci
     - npm run build
