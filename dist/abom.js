@@ -90,7 +90,7 @@ function calculateRiskScore(route, documented) {
         score += 25;
         factors.push('no-auth');
     }
-    if (/\{[^}]+\}|:[^/]+|<[^>]+>/.test(route.path)) {
+    if (/\{[^}]+\}|:[^/]+|<[^>]+>|\[[^\]]+\]/.test(route.path)) {
         score += 10;
         factors.push('dynamic-param');
     }
@@ -117,9 +117,21 @@ function calculateRiskScore(route, documented) {
  */
 function generateABOM(routes, findings, options) {
     const documentedPaths = options.documentedPaths || new Set();
-    const abomRoutes = routes
-        .filter((r) => r.method.toUpperCase() !== 'USE')
-        .map((route) => {
+    const seen = new Map();
+    for (const r of routes) {
+        if (r.method.toUpperCase() === 'USE')
+            continue;
+        const key = `${r.method.toUpperCase()} ${normalizePath(r.path)}`;
+        const existing = seen.get(key);
+        if (!existing) {
+            seen.set(key, r);
+        }
+        else if (!existing.hasAuth && r.hasAuth) {
+            seen.set(key, r);
+        }
+    }
+    const abomRoutes = [];
+    for (const route of seen.values()) {
         const documented = isDocumented(route, documentedPaths);
         const { score, factors } = calculateRiskScore(route, documented);
         const id = crypto
@@ -127,7 +139,7 @@ function generateABOM(routes, findings, options) {
             .update(`${route.method} ${route.path} ${route.file}:${route.line}`)
             .digest('hex')
             .substring(0, 16);
-        return {
+        abomRoutes.push({
             id,
             method: route.method,
             path: route.path,
@@ -137,6 +149,36 @@ function generateABOM(routes, findings, options) {
             documented,
             riskScore: score,
             riskFactors: factors,
+        });
+    }
+    const seenFindings = new Set();
+    const filteredFindings = findings
+        .filter((f) => {
+        const key = `${f.route.method.toUpperCase()} ${normalizePath(f.route.path)}`;
+        return seen.has(key);
+    })
+        .filter((f) => {
+        const dedupKey = `${f.route.method.toUpperCase()} ${normalizePath(f.route.path)} ${f.severity} ${f.reason}`;
+        if (seenFindings.has(dedupKey))
+            return false;
+        seenFindings.add(dedupKey);
+        return true;
+    })
+        .map((f) => {
+        const key = `${f.route.method.toUpperCase()} ${normalizePath(f.route.path)}`;
+        const winningRoute = seen.get(key);
+        const documented = winningRoute ? isDocumented(winningRoute, documentedPaths) : false;
+        const routeForScoring = winningRoute || f.route;
+        const { score } = calculateRiskScore(routeForScoring, documented);
+        return {
+            severity: f.severity,
+            method: routeForScoring.method,
+            path: routeForScoring.path,
+            file: routeForScoring.file,
+            line: routeForScoring.line,
+            hasAuth: routeForScoring.hasAuth,
+            reason: f.reason,
+            riskScore: score,
         };
     });
     const stats = {
@@ -145,14 +187,14 @@ function generateABOM(routes, findings, options) {
         undocumentedRoutes: abomRoutes.filter((r) => !r.documented).length,
         routesWithAuth: abomRoutes.filter((r) => r.hasAuth).length,
         routesWithoutAuth: abomRoutes.filter((r) => !r.hasAuth).length,
-        criticalFindings: findings.filter((f) => f.severity === 'CRITICAL').length,
-        highFindings: findings.filter((f) => f.severity === 'HIGH').length,
-        infoFindings: findings.filter((f) => f.severity === 'INFO').length,
+        criticalFindings: filteredFindings.filter((f) => f.severity === 'CRITICAL').length,
+        highFindings: filteredFindings.filter((f) => f.severity === 'HIGH').length,
+        infoFindings: filteredFindings.filter((f) => f.severity === 'INFO').length,
         averageRiskScore: abomRoutes.length > 0
             ? Math.round(abomRoutes.reduce((sum, r) => sum + r.riskScore, 0) / abomRoutes.length)
             : 0,
         maxRiskScore: abomRoutes.length > 0
-            ? Math.max(...abomRoutes.map((r) => r.riskScore))
+            ? abomRoutes.reduce((m, r) => Math.max(m, r.riskScore), 0)
             : 0,
     };
     const projectName = path.basename(options.directory);
@@ -169,19 +211,7 @@ function generateABOM(routes, findings, options) {
         },
         stats,
         routes: abomRoutes,
-        findings: findings.map((f) => {
-            const { score } = calculateRiskScore(f.route, false);
-            return {
-                severity: f.severity,
-                method: f.route.method,
-                path: f.route.path,
-                file: f.route.file,
-                line: f.route.line,
-                hasAuth: f.route.hasAuth,
-                reason: f.reason,
-                riskScore: score,
-            };
-        }),
+        findings: filteredFindings,
         signature: {
             algorithm: null,
             publicKey: null,
@@ -196,7 +226,13 @@ function generateABOM(routes, findings, options) {
  */
 function isDocumented(route, documentedPaths) {
     const normalized = normalizePath(route.path);
-    return documentedPaths.has(normalized) || documentedPaths.has(route.path);
+    for (const docPath of documentedPaths) {
+        const docNormalized = normalizePath(docPath);
+        if (docNormalized === normalized || docPath === route.path) {
+            return true;
+        }
+    }
+    return false;
 }
 /**
  * Normalize a path for comparison across frameworks.
@@ -208,7 +244,8 @@ function normalizePath(p) {
     return p
         .replace(/<(?:\w+:)?(\w+)>/g, '{$1}')
         .replace(/:[^/]+/g, (m) => `{${m.slice(1)}}`)
-        .replace(/\[[^\]]+\]/g, (m) => `{${m.slice(1, -1)}}`);
+        .replace(/\[[^\]]+\]/g, (m) => `{${m.slice(1, -1)}}`)
+        .replace(/\/+$/, '');
 }
 /**
  * Sign an ABOM manifest with an ed25519 key.
@@ -223,12 +260,18 @@ function signABOM(manifest, privateKeyPath) {
     }
     try {
         const privateKey = fs.readFileSync(privateKeyPath, 'utf-8');
-        const publicKey = crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'pem' }).toString();
+        const keyObj = crypto.createPublicKey(privateKey);
+        if (keyObj.asymmetricKeyType !== 'ed25519') {
+            throw new Error(`signABOM requires an ed25519 key, got '${keyObj.asymmetricKeyType}'`);
+        }
+        const publicKey = keyObj.export({ type: 'spki', format: 'pem' }).toString();
         const signedAt = new Date().toISOString();
         const payload = JSON.stringify({
             schema: manifest.schema,
             generatedAt: manifest.generatedAt,
             signedAt: signedAt,
+            tool: manifest.tool,
+            toolVersion: manifest.toolVersion,
             project: manifest.project,
             stats: manifest.stats,
             routes: manifest.routes,
@@ -256,7 +299,10 @@ function signABOM(manifest, privateKeyPath) {
  * Verify an ABOM manifest's signature.
  */
 function verifyABOM(manifest) {
-    if (!manifest.signature.signature || !manifest.signature.publicKey) {
+    if (!manifest.signature?.signature || !manifest.signature?.publicKey) {
+        return false;
+    }
+    if (manifest.signature.algorithm && manifest.signature.algorithm !== 'ed25519') {
         return false;
     }
     try {
@@ -264,6 +310,8 @@ function verifyABOM(manifest) {
             schema: manifest.schema,
             generatedAt: manifest.generatedAt,
             signedAt: manifest.signature.signedAt,
+            tool: manifest.tool,
+            toolVersion: manifest.toolVersion,
             project: manifest.project,
             stats: manifest.stats,
             routes: manifest.routes,
@@ -279,14 +327,15 @@ function diffABOMs(oldManifest, newManifest) {
     const oldRoutes = new Map();
     const newRoutes = new Map();
     for (const r of oldManifest.routes) {
-        oldRoutes.set(`${r.method} ${r.path}`, r);
+        oldRoutes.set(`${r.method.toUpperCase()} ${normalizePath(r.path)}`, r);
     }
     for (const r of newManifest.routes) {
-        newRoutes.set(`${r.method} ${r.path}`, r);
+        newRoutes.set(`${r.method.toUpperCase()} ${normalizePath(r.path)}`, r);
     }
     const added = [];
     const removed = [];
     const authChanged = [];
+    const moved = [];
     const riskIncreased = [];
     const riskDecreased = [];
     newRoutes.forEach((newRoute, key) => {
@@ -297,6 +346,15 @@ function diffABOMs(oldManifest, newManifest) {
         else {
             if (oldRoute.hasAuth !== newRoute.hasAuth) {
                 authChanged.push(newRoute);
+            }
+            if (oldRoute.file !== newRoute.file || oldRoute.line !== newRoute.line) {
+                moved.push({
+                    route: newRoute,
+                    oldFile: oldRoute.file,
+                    oldLine: oldRoute.line,
+                    newFile: newRoute.file,
+                    newLine: newRoute.line,
+                });
             }
             if (newRoute.riskScore > oldRoute.riskScore) {
                 riskIncreased.push({ route: newRoute, oldScore: oldRoute.riskScore, newScore: newRoute.riskScore });
@@ -311,43 +369,47 @@ function diffABOMs(oldManifest, newManifest) {
             removed.push(oldRoute);
         }
     });
-    return { added, removed, authChanged, riskIncreased, riskDecreased };
+    return { added, removed, authChanged, moved, riskIncreased, riskDecreased };
 }
 /**
  * Generate a human-readable summary of an ABOM manifest.
  */
 function formatABOMSummary(manifest) {
+    const s = manifest.stats || {};
+    const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    const sanitize = (str) => (typeof str === 'string' ? str : '').replace(/[\x00-\x1f\x7f]/g, '?');
     const lines = [];
     lines.push('');
     lines.push('╔══════════════════════════════════════════════════════════╗');
     lines.push('║         shadowaudit — API Bill of Materials (ABOM)       ║');
     lines.push('╚══════════════════════════════════════════════════════════╝');
     lines.push('');
-    lines.push(`  Schema:       ${manifest.schema}`);
-    lines.push(`  Generated:    ${manifest.generatedAt}`);
-    lines.push(`  Project:      ${manifest.project.name} (${manifest.project.framework})`);
-    lines.push(`  Tool:         shadowaudit v${manifest.toolVersion}`);
-    lines.push(`  Signed:       ${manifest.signature.signature ? '✓ ed25519' : '✗ unsigned'}`);
+    lines.push(`  Schema:       ${manifest.schema || 'unknown'}`);
+    lines.push(`  Generated:    ${manifest.generatedAt || 'unknown'}`);
+    lines.push(`  Project:      ${sanitize(manifest.project?.name || 'unknown')} (${sanitize(manifest.project?.framework || 'unknown')})`);
+    lines.push(`  Tool:         shadowaudit v${manifest.toolVersion || 'unknown'}`);
+    lines.push(`  Signed:       ${manifest.signature?.signature ? '✓ ed25519' : '✗ unsigned'}`);
     lines.push('');
     lines.push('  ────────────────────────────────────────────────────────');
     lines.push('  ROUTE INVENTORY');
     lines.push('  ────────────────────────────────────────────────────────');
-    lines.push(`  Total routes:          ${manifest.stats.totalRoutes}`);
-    lines.push(`  Documented:            ${manifest.stats.documentedRoutes}`);
-    lines.push(`  Undocumented:          ${manifest.stats.undocumentedRoutes}`);
-    lines.push(`  With auth:             ${manifest.stats.routesWithAuth}`);
-    lines.push(`  Without auth:          ${manifest.stats.routesWithoutAuth}`);
+    lines.push(`  Total routes:          ${num(s.totalRoutes)}`);
+    lines.push(`  Documented:            ${num(s.documentedRoutes)}`);
+    lines.push(`  Undocumented:          ${num(s.undocumentedRoutes)}`);
+    lines.push(`  With auth:             ${num(s.routesWithAuth)}`);
+    lines.push(`  Without auth:          ${num(s.routesWithoutAuth)}`);
     lines.push('');
     lines.push('  ────────────────────────────────────────────────────────');
     lines.push('  RISK ASSESSMENT');
     lines.push('  ────────────────────────────────────────────────────────');
-    lines.push(`  Average risk score:    ${manifest.stats.averageRiskScore}/100`);
-    lines.push(`  Max risk score:        ${manifest.stats.maxRiskScore}/100`);
-    lines.push(`  CRITICAL findings:     ${manifest.stats.criticalFindings}`);
-    lines.push(`  HIGH findings:         ${manifest.stats.highFindings}`);
-    lines.push(`  INFO findings:         ${manifest.stats.infoFindings}`);
+    lines.push(`  Average risk score:    ${num(s.averageRiskScore)}/100`);
+    lines.push(`  Max risk score:        ${num(s.maxRiskScore)}/100`);
+    lines.push(`  CRITICAL findings:     ${num(s.criticalFindings)}`);
+    lines.push(`  HIGH findings:         ${num(s.highFindings)}`);
+    lines.push(`  INFO findings:         ${num(s.infoFindings)}`);
     lines.push('');
-    const highRiskRoutes = manifest.routes
+    const routes = manifest.routes || [];
+    const highRiskRoutes = routes
         .filter((r) => r.riskScore >= 60)
         .sort((a, b) => b.riskScore - a.riskScore)
         .slice(0, 10);
@@ -356,10 +418,10 @@ function formatABOMSummary(manifest) {
         lines.push('  TOP 10 HIGHEST-RISK ROUTES');
         lines.push('  ────────────────────────────────────────────────────────');
         for (const r of highRiskRoutes) {
-            const factors = r.riskFactors.join(', ');
-            lines.push(`  [${r.riskScore}] ${r.method.padEnd(6)} ${r.path}`);
+            const factors = (Array.isArray(r.riskFactors) ? r.riskFactors : []).join(', ');
+            lines.push(`  [${r.riskScore}] ${sanitize(r.method || '').padEnd(6)} ${sanitize(r.path || '')}`);
             lines.push(`         factors: ${factors}`);
-            lines.push(`         ${r.file}:${r.line}`);
+            lines.push(`         ${sanitize(r.file || '')}:${r.line || 0}`);
         }
         lines.push('');
     }

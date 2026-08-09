@@ -24,7 +24,7 @@ import { Config, Route, Finding, ComparisonResult } from './types';
 import { watchDirectory, installCleanExit } from './watch';
 import { reverseCompareRoutes, scoreSpecCoverage } from './comparator';
 import { uploadScan, printUpgradeTrigger, setCloudToken, CloudScanPayload } from './cloud';
-import { generateABOM, signABOM, formatABOMSummary, ABOMManifest } from './abom';
+import { generateABOM, signABOM, formatABOMSummary, diffABOMs, ABOMManifest } from './abom';
 
 const program = new Command();
 
@@ -49,7 +49,8 @@ program
   .option('--cloud-login <token>', 'v1.1.0+ — Save your shadowaudit.dev API token for --cloud')
   .option('--abom', 'v1.2.0+ — Generate API Bill of Materials (ABOM) manifest')
   .option('--abom-sign <key>', 'v1.2.0+ — Sign the ABOM with an ed25519 private key file')
-  .option('--abom-output <path>', 'v1.2.0+ — Output path for ABOM manifest (default: ./abom.json)');
+  .option('--abom-output <path>', 'v1.2.0+ — Output path for ABOM manifest (default: ./abom.json)')
+  .option('--abom-diff <paths>', 'v1.4.0+ — Diff two ABOM files (comma-separated: old.json,new.json)');
 
 /**
  * Auto-detects the web framework of a project by inspecting dependency
@@ -184,6 +185,100 @@ async function main(): Promise<void> {
   if (options.cloudLogin !== undefined) {
     setCloudToken(options.cloudLogin);
     process.exit(0);
+  }
+
+  // v1.4.0: --abom-diff diffs two ABOM files and exits (no scan needed)
+  if (options.abomDiff !== undefined) {
+    const files = options.abomDiff.split(',');
+    if (files.length !== 2) {
+      logger.error('--abom-diff requires two files: old.json,new.json');
+      process.exit(2);
+    }
+    const oldPath = files[0].trim();
+    const newPath = files[1].trim();
+    if (!fs.existsSync(oldPath)) {
+      logger.error(`ABOM file not found: ${oldPath}`);
+      process.exit(2);
+    }
+    if (!fs.existsSync(newPath)) {
+      logger.error(`ABOM file not found: ${newPath}`);
+      process.exit(2);
+    }
+    try {
+      const oldManifest = JSON.parse(fs.readFileSync(oldPath, 'utf-8')) as ABOMManifest;
+      const newManifest = JSON.parse(fs.readFileSync(newPath, 'utf-8')) as ABOMManifest;
+      const diff = diffABOMs(oldManifest, newManifest);
+
+      logger.info('════════════════════════════════════════════════');
+      logger.info('  ABOM Diff Results');
+      logger.info('════════════════════════════════════════════════');
+      logger.info('');
+
+      if (diff.added.length > 0) {
+        logger.info(`  ADDED ROUTES (${diff.added.length}):`);
+        for (const r of diff.added) {
+          logger.info(`    + ${r.method} ${r.path} [risk: ${r.riskScore}] → ${r.file}:${r.line}`);
+        }
+        logger.info('');
+      }
+
+      if (diff.removed.length > 0) {
+        logger.info(`  REMOVED ROUTES (${diff.removed.length}):`);
+        for (const r of diff.removed) {
+          logger.info(`    - ${r.method} ${r.path} → was at ${r.file}:${r.line}`);
+        }
+        logger.info('');
+      }
+
+      if (diff.moved.length > 0) {
+        logger.info(`  MOVED ROUTES (${diff.moved.length}):`);
+        for (const m of diff.moved) {
+          logger.info(`    → ${m.route.method} ${m.route.path}: ${m.oldFile}:${m.oldLine} → ${m.newFile}:${m.newLine}`);
+        }
+        logger.info('');
+      }
+
+      if (diff.authChanged.length > 0) {
+        logger.info(`  AUTH CHANGED (${diff.authChanged.length}):`);
+        for (const r of diff.authChanged) {
+          logger.info(`    ! ${r.method} ${r.path} → auth is now ${r.hasAuth ? 'YES' : 'NO'}`);
+        }
+        logger.info('');
+      }
+
+      if (diff.riskIncreased.length > 0) {
+        logger.info(`  RISK INCREASED (${diff.riskIncreased.length}):`);
+        for (const ri of diff.riskIncreased) {
+          logger.info(`    ↑ ${ri.route.method} ${ri.route.path}: ${ri.oldScore} → ${ri.newScore}`);
+        }
+        logger.info('');
+      }
+
+      if (diff.riskDecreased.length > 0) {
+        logger.info(`  RISK DECREASED (${diff.riskDecreased.length}):`);
+        for (const rd of diff.riskDecreased) {
+          logger.info(`    ↓ ${rd.route.method} ${rd.route.path}: ${rd.oldScore} → ${rd.newScore}`);
+        }
+        logger.info('');
+      }
+
+      const totalChanges = diff.added.length + diff.removed.length + diff.moved.length +
+        diff.authChanged.length + diff.riskIncreased.length + diff.riskDecreased.length;
+
+      if (totalChanges === 0) {
+        logger.info('  No changes detected — manifests are identical.');
+      } else {
+        logger.info(`  Total changes: ${totalChanges}`);
+      }
+      logger.info('');
+      logger.info('════════════════════════════════════════════════');
+
+      process.exit(0);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      logger.error(`Failed to parse ABOM files: ${msg}`);
+      process.exit(2);
+    }
   }
 
   // Build a Partial<Config> containing only flags that were actually provided.

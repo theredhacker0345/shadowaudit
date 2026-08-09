@@ -120,6 +120,13 @@ export interface ABOMDiff {
     added: ABOMRoute[];
     removed: ABOMRoute[];
     authChanged: ABOMRoute[];
+    moved: Array<{
+        route: ABOMRoute;
+        oldFile: string;
+        oldLine: number;
+        newFile: string;
+        newLine: number;
+    }>;
     riskIncreased: Array<{
         route: ABOMRoute;
         oldScore: number;

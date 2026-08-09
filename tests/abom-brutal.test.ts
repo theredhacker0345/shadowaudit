@@ -111,13 +111,13 @@ describe('ABOM — BRUTAL adversarial tests', () => {
       expect(manifest.routes[0].documented).toBe(true);
     });
 
-    it('W9: trailing slash causes documentation mismatch (KNOWN LIMITATION)', () => {
+    it('W9: trailing slash now matches non-slash spec path (FIXED)', () => {
       const route: Route = { method: 'GET', path: '/users/', file: 'r.js', line: 1, hasAuth: true };
       const manifest = generateABOM([route], [], {
         ...BASE_OPTS,
         documentedPaths: new Set(['/users']),
       });
-      expect(manifest.routes[0].documented).toBe(false);
+      expect(manifest.routes[0].documented).toBe(true);
     });
 
     it('W10: nested params /:a/:b/:c all normalize correctly', () => {
@@ -147,11 +147,11 @@ describe('ABOM — BRUTAL adversarial tests', () => {
       expect(manifest.schema).toBe('abom-1.0');
     });
 
-    it('W12: duplicate routes produce colliding IDs (KNOWN LIMITATION)', () => {
+    it('W12: duplicate routes are now deduplicated (FIXED)', () => {
       const dup: Route = { method: 'GET', path: '/api/users', file: 'r.js', line: 10, hasAuth: true };
       const manifest = generateABOM([dup, { ...dup }], [], BASE_OPTS);
-      expect(manifest.routes.length).toBe(2);
-      expect(manifest.routes[0].id).toBe(manifest.routes[1].id);
+      expect(manifest.routes.length).toBe(1);
+      expect(manifest.stats.totalRoutes).toBe(1);
     });
 
     it('W13: lowercase "use" method IS filtered (FIXED — now case-insensitive)', () => {
@@ -163,7 +163,7 @@ describe('ABOM — BRUTAL adversarial tests', () => {
       expect(manifest.routes.length).toBe(0);
     });
 
-    it('W14: findings are scored as undocumented (hardcoded documented=false)', () => {
+    it('W14: findings now use correct documented status (FIXED — no longer hardcoded false)', () => {
       const route: Route = { method: 'GET', path: '/api/users', file: 'r.js', line: 1, hasAuth: true };
       const finding: Finding = { route, severity: 'INFO', reason: 'monitoring' };
       const manifest = generateABOM([route], [finding], {
@@ -172,13 +172,13 @@ describe('ABOM — BRUTAL adversarial tests', () => {
       });
       expect(manifest.routes[0].documented).toBe(true);
       expect(manifest.routes[0].riskScore).toBe(0);
-      expect(manifest.findings[0].riskScore).toBe(30);
+      expect(manifest.findings[0].riskScore).toBe(0);
     });
   });
 
   describe('ABOM Diff Edge Cases', () => {
 
-    it('W15: file path/line changes are NOT detected by diff (KNOWN LIMITATION)', () => {
+    it('W15: file path/line changes ARE now detected by diff (FIXED — moved tracking)', () => {
       const oldRoute: Route = { method: 'GET', path: '/api/users', file: 'old.js', line: 10, hasAuth: true };
       const newRoute: Route = { method: 'GET', path: '/api/users', file: 'new.js', line: 50, hasAuth: true };
       const oldM = generateABOM([oldRoute], [], BASE_OPTS);
@@ -186,9 +186,14 @@ describe('ABOM — BRUTAL adversarial tests', () => {
       const diff = diffABOMs(oldM, newM);
       expect(diff.added.length).toBe(0);
       expect(diff.removed.length).toBe(0);
+      expect(diff.moved.length).toBe(1);
+      expect(diff.moved[0].oldFile).toBe('old.js');
+      expect(diff.moved[0].newFile).toBe('new.js');
+      expect(diff.moved[0].oldLine).toBe(10);
+      expect(diff.moved[0].newLine).toBe(50);
     });
 
-    it('W16: duplicate routes collapse during diff (Map overwrites — KNOWN LIMITATION)', () => {
+    it('W16: duplicate routes deduplicated before diff (FIXED)', () => {
       const oldRoutes: Route[] = [
         { method: 'GET', path: '/api/users', file: 'r.js', line: 10, hasAuth: true },
         { method: 'GET', path: '/api/users', file: 'r.js', line: 20, hasAuth: false },
@@ -199,7 +204,7 @@ describe('ABOM — BRUTAL adversarial tests', () => {
       const oldM = generateABOM(oldRoutes, [], BASE_OPTS);
       const newM = generateABOM(newRoutes, [], BASE_OPTS);
       const diff = diffABOMs(oldM, newM);
-      expect(diff.authChanged.length).toBe(1);
+      expect(diff.authChanged.length).toBe(0);
     });
 
     it('W17: identical manifests produce completely empty diff', () => {

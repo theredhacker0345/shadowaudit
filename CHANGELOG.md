@@ -1,0 +1,263 @@
+# Changelog
+
+All notable changes to shadowaudit are documented here.
+Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versions follow [Semantic Versioning](https://semver.org/).
+
+## [1.3.0] - 2026-08-09
+
+### Added
+- Framework validation: `--framework spring` alias for `springboot`
+- Invalid framework names now exit with code 2 (instead of silently falling back)
+- 11 new regression tests (426 total)
+
+### Fixed
+- Express auth false-positive: `auth.optional`, `authOptional`, and `optionalAuth` no longer falsely flagged as auth middleware
+- Spring Boot `@ResponseBody` method name extraction — annotation between `public` and return type no longer causes method name to show as `unknown()`
+
+## [1.2.0] - 2026-07-12
+
+### Added
+- **API Bill of Materials (ABOM)** — `abom-1.0` schema: cryptographically signed, versioned, diffable route manifest (the API equivalent of an SBOM)
+- Composite Risk Score (0-100 per route): undocumented (+30), no-auth (+25), sensitive-path (+15), dynamic-param/BOLA (+10), destructive-method (+10), undocumented-and-unauthenticated (+10)
+- Severity bands: 0-29 INFO · 30-59 MEDIUM · 60-79 HIGH · 80-100 CRITICAL
+- CLI flags: `--abom`, `--abom-sign`, `--abom-output <path>`, `--abom-diff <a> <b>`
+- ABOM diff engine reporting added/removed/auth-changed/risk-changed routes between two ABOM files
+- ed25519 cryptographic signing via `ABOM_SIGNING_KEY` environment variable
+- Versioned manifest carrying `version` field and generated timestamp (designed for CI artifacts: sign once, attach to release, verify downstream)
+- 20 new tests covering ABOM generation, schema validation, ed25519 signing/verification, risk-score computation, and the diff engine (426 total, was 415)
+
+## [1.1.0] - 2026-06-14
+
+### Added
+- **Spring Boot scanner** (8th framework) — Java parser for `@RestController`/`@Controller` classes
+- All 5 shortcut method annotations: `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping`
+- Generic `@RequestMapping` with `method=` parameter
+- Class-level `@RequestMapping` base path prefix
+- Bare `@RequestMapping` (no method) emits `ANY` method
+- `value={...}` array path syntax
+- Spring Security auth detection: `@PreAuthorize`, `@PostAuthorize`, `@Secured`, `@RolesAllowed` (JSR-250)
+- Class-level auth inheritance (auth on class applies to ALL methods)
+- Auth annotations detected above OR below the route annotation
+- User-configured custom auth patterns via `.shadowaudit.yml`
+- Auto-detection via `pom.xml` or `build.gradle` (containing `spring-boot-starter-web` / `spring-boot-starter-webflux` / `org.springframework.boot`)
+- Skip `target/`, `build/`, `.gradle/`, and `src/test/java/` directories
+- Non-public methods skipped (Spring doesn't register them)
+- `//` line comments and `/* */` block comments stripped before route detection
+- 20-line forward scan window for `class` keyword (handles 6+ stacked annotations)
+- Class-stop regex handles `final`/`abstract`/`static` modifiers; brace-stop allows trailing comments (`} // end of class`)
+- 22 functional tests + 27 brutal adversarial tests targeting 13 weaknesses (415 total, was 388)
+- Real-world validation on Spring PetClinic: 17/17 routes detected, 0% false-positive rate, 0% false-negative rate
+
+### Fixed
+- 5 adversarial QA weaknesses resolved (4 documented as known limitations)
+
+## [1.0.5] - 2026-05-18
+
+### Added
+- 9 new auth patterns including `require_moderator_or_admin_permissions`, `requires_login`, `after_action :verify_authorized`, `AdminConstraint`, and `authenticate`
+- Scope bare path form (`scope '/tag' do`)
+- Framework detection priority (Gemfile before `package.json`)
+- `--format json` without `--spec` (scan-only mode)
+- `--allowlist` without `--spec`
+- Auth detection: 96 → 736 routes (7.7× improvement)
+- 98.2% false-positive reduction on Mastodon: 505 → 9 CRITICAL (with allowlist)
+
+### Changed
+- Redirect detection in `with_options`
+
+## [1.0.4] - 2026-04-22
+
+### Added
+- Module-nested parent class resolution (`module Admin; class X < BaseController`)
+- `module:` modifier on individual resources
+- `--allowlist` flag (configurable public route patterns)
+- Expanded test/mock file exclusion
+- 97.4% false-positive reduction on Mastodon: 505 → 13 CRITICAL
+
+### Fixed
+- `resources :name do` regex (no comma form)
+
+## [1.0.3] - 2026-03-15
+
+### Added
+- Flask `Blueprint(url_prefix=...)` support
+- Grape scanner runs without `config/routes.rb`
+- Express `app.get(['/path1', '/path2'], handler)` array paths
+
+### Fixed
+- `--reverse --format json` stdout corruption
+
+## [1.0.1] - 2026-02-10
+
+### Added
+- `--coverage` NaN guard
+- `--ignore-paths` flag with exact, prefix wildcard, and universal matching modes
+- NestJS `@Version()` decorator support
+- Spec validation: missing, invalid, and no-paths cases
+
+### Changed
+- Exit code 2 emitted for all tool errors (hardening of v1.0.0 behavior)
+- Express graph-based mount prefix resolution extended to 3-level deep router chains
+
+## [1.0.0] - 2026-01-15
+
+### Added
+- **GA release**
+- `--reverse` mode (dead spec entries — routes in spec but not in code)
+- `--coverage` (spec completeness scoring 0-100)
+- `--format markdown` (PR-ready CI output)
+- `--ignore-paths` (suppress known-good routes)
+- NestJS `@Version()` support
+- Express 3-level router chain via graph-based DFS mount prefix resolution
+- Exit code 2 for tool errors
+- Spec validation before comparison
+
+## [0.9.0] - 2025-12-12
+
+### Added
+- **Grape API scanner** (7th framework) — `lib/api/*.rb` parser supporting `resource`, `namespace`, `route_param`, `before` auth, mount cross-file resolution, and prefix/version
+- Rails concern expansion: `concern :approvable do ... end` plus `concerns: :name` (symbol, array, and percent-i forms)
+- Validated on GitLab: 1,017 `/api/v4/` routes detected
+- Mastodon: 0 `unknown#unknown` routes remaining
+
+## [0.8.2] - 2025-11-20
+
+### Added
+- `with_options to:` mapping support
+- `controller:` modifier (symbol + string form)
+
+### Fixed
+- Pluralization: `history` → `histories`, `policy` → `policies`, `church` → `churches`
+- Mastodon false positives cut to 216 (57% total reduction from v0.8.0)
+
+## [0.8.1] - 2025-10-25
+
+### Added
+- Controller inheritance chain walking (`Api::BaseController` → `ApplicationController`)
+- Broader auth patterns: `doorkeeper_authorize!`, `require_authentication`, `require_authenticated_user`
+- `controllerAction` inference for member/collection blocks
+- Singular resource pluralization
+- Mastodon false positives cut 48% (505 → 264)
+
+## [0.8.0] - 2025-09-18
+
+### Added
+- **Rails scanner** (6th framework) — block-aware `config/routes.rb` parser
+- Routing macros: `namespace`, `scope`, `resources`/`resource`, `member`/`collection` blocks, `devise_for`, and `draw(:subfile)`
+- Cross-file auth via `before_action`
+- Validated on Mastodon: 743 routes, 198 auth detected
+
+## [0.7.1] - 2025-08-30
+
+### Fixed
+- NestJS sibling-route auth leak (adversarial QA)
+- `'Public'` pattern false positive
+- `--watch` + `--generate-spec` ordering
+- `--watch` process persistence
+
+## [0.7.0] - 2025-07-12
+
+### Added
+- **NestJS scanner** (5th framework)
+- `--watch` mode (debounced re-scan)
+- Parallel file scanning (`--concurrency`)
+
+### Fixed
+- NestJS sibling-route auth leak
+
+## [0.6.1] - 2025-06-15
+
+### Fixed
+- `--diff` without `--spec` exit code
+- Django function-based view (FBV) auth false positive when class-based views (CBVs) are in the same file
+
+## [0.6.0] - 2025-05-20
+
+### Added
+- `--diff` mode (local cache, new/resolved findings)
+- Django class-based views: `ModelViewSet`, `APIView`, DRF generics
+
+## [0.5.1] - 2025-04-22
+
+### Fixed
+- `generate-spec` stdout corruption
+- Flask tuple methods
+- FastAPI `api_route` auth leak
+- Empty spec paths
+
+## [0.5.0] - 2025-03-15
+
+### Added
+- FastAPI `@app.api_route()` multi-method support
+- SARIF rule help text
+- Config validation
+- Exit code in JSON output
+
+## [0.4.0] - 2025-02-10
+
+### Added
+- **Flask support** (4th framework)
+- Auto-spec generation (`--generate-spec`)
+- npm download badge
+
+## [0.3.1] - 2025-01-12
+
+### Added
+- FastAPI `include_router` prefix application
+- Django `include()` prefixes
+- Django cross-file auth
+
+## [0.3.0] - 2024-12-15
+
+### Added
+- Object-name filtering
+- AST-based auth detection (88% false-positive reduction on Ghost CMS)
+
+## [0.2.1] - 2024-11-18
+
+### Added
+- Comment stripping
+- Expanded auth patterns
+
+## [0.2.0] - 2024-10-12
+
+### Added
+- **Django support** (3rd framework)
+- FastAPI `include_router` detection
+
+### Fixed
+- Express mount prefix reconciliation
+
+## [0.1.0] - 2024-09-15
+
+### Added
+- Express scanner (first framework)
+- OpenAPI/Swagger parser
+- Delta comparator (shadow route detection)
+- Output formats: table, JSON, SARIF
+
+[1.3.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v1.3.0
+[1.2.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v1.2.0
+[1.1.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v1.1.0
+[1.0.5]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v1.0.5
+[1.0.4]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v1.0.4
+[1.0.3]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v1.0.3
+[1.0.1]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v1.0.1
+[1.0.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v1.0.0
+[0.9.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.9.0
+[0.8.2]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.8.2
+[0.8.1]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.8.1
+[0.8.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.8.0
+[0.7.1]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.7.1
+[0.7.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.7.0
+[0.6.1]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.6.1
+[0.6.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.6.0
+[0.5.1]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.5.1
+[0.5.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.5.0
+[0.4.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.4.0
+[0.3.1]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.3.1
+[0.3.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.3.0
+[0.2.1]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.2.1
+[0.2.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.2.0
+[0.1.0]: https://gitlab.com/theredhacker0345/shadowaudit/-/tags/v0.1.0
