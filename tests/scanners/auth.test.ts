@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { detectAuth, detectAuthInRoute } from '../../src/scanners/auth';
+import { detectAuth, detectAuthInRoute, detectAuthFromCallArgs } from '../../src/scanners/auth';
 
 const DEFAULT_PATTERNS = [
   'authenticate',
@@ -166,6 +166,89 @@ router.get('/secure', auth(), handler)
 router.get('/secure', requireAuth(), handler)
 `;
     const result = detectAuthInRoute(code, 2, '/secure', DEFAULT_PATTERNS);
+    expect(result).toBe(true);
+  });
+
+  // ─── v1.x: auth.optional deny-list ────────────────────────────────
+  //
+  // `auth.optional`, `authOptional`, and `optionalAuth` all signal that
+  // auth is OPTIONAL — the route can be accessed WITHOUT auth. The
+  // detector previously flagged these as auth (because they contain
+  // "auth"), producing false negatives on shadow-route detection.
+
+  it('does NOT detect auth.optional as required auth (string path)', () => {
+    const code = `
+router.get('/profile', auth.optional, getProfile)
+`;
+    const result = detectAuthInRoute(code, 2, '/profile', DEFAULT_PATTERNS);
+    expect(result).toBe(false);
+  });
+
+  it('does NOT detect authOptional as required auth (string path)', () => {
+    const code = `
+router.get('/feed', authOptional, getFeed)
+`;
+    const result = detectAuthInRoute(code, 2, '/feed', DEFAULT_PATTERNS);
+    expect(result).toBe(false);
+  });
+
+  it('does NOT detect optionalAuth as required auth (string path)', () => {
+    const code = `
+router.get('/search', optionalAuth, search)
+`;
+    const result = detectAuthInRoute(code, 2, '/search', DEFAULT_PATTERNS);
+    expect(result).toBe(false);
+  });
+
+  it('does NOT detect auth.optional as required auth (AST path)', () => {
+    // Simulate the CallExpression args of:
+    //   router.get('/profile', auth.optional, getProfile)
+    // auth.optional parses as a MemberExpression: object=auth, property=optional
+    const args = [
+      { type: 'StringLiteral', value: '/profile' },
+      {
+        type: 'MemberExpression',
+        object: { type: 'Identifier', name: 'auth' },
+        property: { type: 'Identifier', name: 'optional' },
+      },
+      { type: 'Identifier', name: 'getProfile' },
+    ];
+    const result = detectAuthFromCallArgs(args);
+    expect(result).toBe(false);
+  });
+
+  it('does NOT detect authOptional identifier as required auth (AST path)', () => {
+    // Simulate the CallExpression args of:
+    //   router.get('/feed', authOptional, getFeed)
+    const args = [
+      { type: 'StringLiteral', value: '/feed' },
+      { type: 'Identifier', name: 'authOptional' },
+      { type: 'Identifier', name: 'getFeed' },
+    ];
+    const result = detectAuthFromCallArgs(args);
+    expect(result).toBe(false);
+  });
+
+  it('still detects REAL auth when auth.optional also appears in window', () => {
+    // Regression guard: a public route that has `auth.optional` in its
+    // inline middleware should still be allowed to be flagged as auth
+    // if a real auth middleware ALSO appears in the surrounding scope.
+    // In this test the inline middleware is auth.optional (public) but
+    // a sibling function `requireAuth` appears 5 lines above. The
+    // surrounding-scope scan would normally pick up `requireAuth`.
+    //
+    // However, since auth.optional is on the route line itself, the
+    // inline scan finds auth.optional — which we now correctly SKIP —
+    // and the surrounding-scope scan then runs and may catch requireAuth.
+    // This test just verifies the deny-list itself doesn't break the
+    // surrounding-scope path.
+    const code = `
+const requireAuth = require('./auth')
+router.get('/profile', auth.optional, getProfile)
+`;
+    // The surrounding scope contains `requireAuth` (user-configured
+    // pattern) → expected true (auth IS present in surrounding scope).
+    const result = detectAuthInRoute(code, 3, '/profile', DEFAULT_PATTERNS);
     expect(result).toBe(true);
   });
 });

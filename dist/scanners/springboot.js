@@ -449,7 +449,17 @@ function parseRoutesFromJava(content, filePath, authPatterns) {
                 let methodVisibility = null;
                 let methodName = 'unknown';
                 for (let s = m; s < Math.min(m + 5, lines.length); s++) {
-                    const sigMatch = lines[s].match(/\b(public|private|protected)\s+\S+\s+(\w+)\s*\(/);
+                    // v1.x bugfix: handle annotations (e.g. @ResponseBody) that appear
+                    // BETWEEN the visibility keyword and the return type. Spring's
+                    // Spring MVC examples use this form:
+                    //   public @ResponseBody Vets showResourcesVetList() { ... }
+                    // The previous regex `/\b(?:public|private|protected)\s+\S+\s+(\w+)\s*\(/`
+                    // would match `\S+` against `@ResponseBody`, then `(\w+)` against
+                    // `Vets`, leaving the method name reported as `unknown()` because
+                    // the next token (`showResourcesVetList`) didn't immediately precede `(`.
+                    // The `(?:@\w+\s+)*` group skips zero-or-more annotation tokens so
+                    // `\S+` lands on the actual return type.
+                    const sigMatch = lines[s].match(/\b(public|private|protected)\s+(?:@\w+\s+)*\S+\s+(\w+)\s*\(/);
                     if (sigMatch) {
                         methodVisibility = sigMatch[1];
                         methodName = sigMatch[2];

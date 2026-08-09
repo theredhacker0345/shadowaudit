@@ -66,7 +66,7 @@ program
     .option('--spec <path>', 'Path to OpenAPI/Swagger spec file')
     .option('--format <type>', 'Output format: table, json, sarif, markdown')
     .option('--fail-on <level>', 'Fail CI pipeline on: critical, high, info')
-    .option('--framework <name>', 'Force framework: express, fastapi, django, flask, nestjs, rails, springboot')
+    .option('--framework <name>', 'Force framework: express, fastapi, django, flask, nestjs, rails, springboot (alias: spring)')
     .option('--generate-spec', 'Generate OpenAPI spec from scanned routes (no comparison)')
     .option('--diff', 'Show only new findings since last scan (requires persistent cache)')
     .option('--concurrency <n>', 'Parallel file scan concurrency (default: 8, max: 64)', '8')
@@ -227,9 +227,39 @@ async function main() {
     // Resolve the actual framework: explicit flag > auto-detection.
     // Auto-detection runs against the --dir flag (or cwd) BEFORE loadConfig
     // so we can decide which scanner to run before config-dependent logging.
+    //
+    // v1.x: --framework validation. Previously, passing `--framework spring`
+    // (a common shorthand for `springboot`) silently returned 0 routes
+    // because the dispatch chain only matched `springboot`. Now we:
+    //   - accept `spring` as an alias and normalize it to `springboot`
+    //   - reject unknown names with exit code 2 (tool error)
+    const VALID_FRAMEWORKS = new Set([
+        'express',
+        'fastapi',
+        'django',
+        'flask',
+        'nestjs',
+        'rails',
+        'springboot',
+        'spring', // alias for springboot
+    ]);
     let framework;
+    let frameworkErrorMessage = null;
     if (options.framework !== undefined) {
-        framework = options.framework;
+        const requestedFw = options.framework;
+        if (!VALID_FRAMEWORKS.has(requestedFw)) {
+            // Defer the warning until after loadConfig so it appears in the right
+            // place in the log stream (matching the auto-detect-failed path below).
+            framework = 'unknown';
+            frameworkErrorMessage =
+                `Invalid framework '${requestedFw}'. Valid frameworks: ` +
+                    `express, fastapi, django, flask, nestjs, rails, springboot (alias: spring).`;
+        }
+        else {
+            // Normalize `spring` alias → `springboot` so the scanner dispatch
+            // (`if (fw === 'springboot')`) matches and the right scanner runs.
+            framework = requestedFw === 'spring' ? 'springboot' : requestedFw;
+        }
     }
     else {
         const detectDir = options.dir || process.cwd();
@@ -255,11 +285,19 @@ async function main() {
     }
     const config = await (0, config_1.loadConfig)(cliFlags);
     const showLogo = !isMachineReadable;
-    // Handle unknown framework (auto-detection failed) now that config is loaded.
+    // Handle unknown framework (auto-detection failed OR user passed an invalid
+    // --framework name) now that config is loaded. The `frameworkErrorMessage`
+    // field distinguishes the two cases so we can give an actionable message.
     if (framework === 'unknown') {
         if (showLogo) {
-            logger_1.logger.error('Could not auto-detect framework. Use --framework express|fastapi|django|flask|nestjs|rails|springboot');
-            logger_1.logger.error('Exit code 2: tool error (framework not detected)');
+            if (frameworkErrorMessage) {
+                logger_1.logger.error(frameworkErrorMessage);
+                logger_1.logger.error('Exit code 2: tool error (invalid --framework name)');
+            }
+            else {
+                logger_1.logger.error('Could not auto-detect framework. Use --framework express|fastapi|django|flask|nestjs|rails|springboot');
+                logger_1.logger.error('Exit code 2: tool error (framework not detected)');
+            }
         }
         process.exit(2);
     }

@@ -71,6 +71,44 @@ const AUTH_NAME_SUBSTRINGS: readonly string[] = [
 ];
 
 /**
+ * v1.x deny-list: identifier substrings that mark a middleware as OPTIONAL
+ * auth — the route can be accessed WITHOUT auth.
+ *
+ * The Express ecosystem has a convention where `auth.optional` (or its
+ * camelCase / snake_case variants `authOptional`, `optionalAuth`) signals
+ * that authentication is OPTIONAL. Without this deny-list, the auth
+ * detector would flag any route using these middleware as auth-required
+ * (because the substring "auth" matches `AUTH_NAME_SUBSTRINGS`), producing
+ * false negatives on shadow-route detection.
+ *
+ * Real-world examples caught by this deny-list:
+ *
+ *   router.get('/profile', auth.optional, getProfile)   ← public fallback
+ *   router.get('/feed', authOptional, getFeed)          ← auth if present
+ *   router.get('/search', optionalAuth, search)         ← auth if present
+ *
+ * All three should report `hasAuth: false` because the route can be
+ * reached without authentication.
+ */
+const AUTH_OPTIONAL_DENYLIST: readonly string[] = [
+  'auth.optional',
+  'authoptional',
+  'optionalauth',
+];
+
+/**
+ * Checks whether a (lower-cased) identifier/name is on the optional-auth
+ * deny-list. Used by BOTH the AST path (`isAuthIdentifierName`,
+ * `checkNodeForAuth`) and the string-based path (`matchesAnyPattern`).
+ *
+ * The check is a substring match so we catch variants like
+ * `myAuthOptionalMiddleware`, `optionalAuthWrapper`, etc.
+ */
+function isOptionalAuthName(lower: string): boolean {
+  return AUTH_OPTIONAL_DENYLIST.some((d) => lower.includes(d));
+}
+
+/**
  * Checks if an identifier name suggests auth middleware.
  * Case-insensitive substring match against AUTH_NAME_SUBSTRINGS.
  *
@@ -80,9 +118,17 @@ const AUTH_NAME_SUBSTRINGS: readonly string[] = [
  *   logRequest       → false
  *   corsHandler      → false
  *   rateLimit        → false
+ *   authOptional     → false (deny-listed: optional auth ≠ required auth)
+ *   optionalAuth     → false (deny-listed: optional auth ≠ required auth)
  */
 function isAuthIdentifierName(name: string): boolean {
   const lower = name.toLowerCase();
+  // Deny-list: identifiers containing the optional-auth markers mean auth
+  // is OPTIONAL, not required. They contain "auth" so they'd otherwise
+  // match AUTH_NAME_SUBSTRINGS — but the route can be reached without auth.
+  if (isOptionalAuthName(lower)) {
+    return false;
+  }
   return AUTH_NAME_SUBSTRINGS.some((sub) => lower.includes(sub));
 }
 
@@ -149,12 +195,31 @@ function checkNodeForAuth(node: import('@babel/types').Node | null | undefined):
     case 'MemberExpression': {
       // e.g. `mw.authAdminApi`, `auth.authenticate`, `passport.authenticate`
       const prop = (node as unknown as { property: import('@babel/types').Node }).property;
+      const obj = (node as unknown as { object: import('@babel/types').Node }).object;
+
+      // v1.x deny-list: `auth.optional` (and equivalent forms like
+      // `authOptional.optional` / `optionalAuth.x`) means auth is OPTIONAL.
+      // The combined `object.property` string is checked against the
+      // deny-list BEFORE the per-identifier check below — otherwise the
+      // `auth` object would match AUTH_NAME_SUBSTRINGS and the route
+      // would be wrongly flagged as auth-required.
+      if (
+        obj && obj.type === 'Identifier' &&
+        prop && prop.type === 'Identifier'
+      ) {
+        const objName = (obj as unknown as { name: string }).name;
+        const propName = (prop as unknown as { name: string }).name;
+        const combined = `${objName}.${propName}`.toLowerCase();
+        if (isOptionalAuthName(combined)) {
+          return false;
+        }
+      }
+
       if (prop && prop.type === 'Identifier') {
         const name = (prop as unknown as { name: string }).name;
         if (isAuthIdentifierName(name)) return true;
       }
       // Also check the object (e.g. `auth.authenticate` — 'auth' is the object)
-      const obj = (node as unknown as { object: import('@babel/types').Node }).object;
       return checkNodeForAuth(obj);
     }
 
@@ -365,17 +430,93 @@ function buildScopeWindowText(
   return kept.join('\n');
 }
 
+/**
+ * Finds all character ranges in `text` that are covered by an optional-auth
+ * deny-list pattern (`auth.optional`, `authOptional`, `optionalAuth`).
+ *
+ * Returned ranges are [start, end) (end-exclusive) and are used by
+ * `matchesAnyPattern` to skip auth-pattern matches that fall inside an
+ * optional-auth context.
+ *
+ * Example: for text `router.get('/x', auth.optional, h)`, the range
+ * covering `auth.optional` is returned. Any auth-pattern match (e.g.
+ * the `auth` substring) that overlaps this range is then ignored.
+ */
+function findOptionalAuthRanges(text: string): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  const lower = text.toLowerCase();
+  for (const d of AUTH_OPTIONAL_DENYLIST) {
+    const needle = d.toLowerCase();
+    let idx = lower.indexOf(needle);
+    while (idx >= 0) {
+      ranges.push([idx, idx + needle.length]);
+      idx = lower.indexOf(needle, idx + 1);
+    }
+  }
+  return ranges;
+}
+
+/**
+ * Returns true if the substring `text.slice(pos, pos + len)` overlaps any
+ * of the supplied (start, end) ranges.
+ *
+ * "Overlaps" means the match and the range share at least one character.
+ * This is the right semantics for our use case: if `auth` matches at
+ * position 5 inside `auth.optional` (which spans positions 5..18), the
+ * match is wholly inside the deny range and must be skipped.
+ */
+function matchOverlapsAnyRange(
+  pos: number,
+  len: number,
+  ranges: Array<[number, number]>,
+): boolean {
+  const end = pos + len;
+  for (const [rStart, rEnd] of ranges) {
+    if (pos < rEnd && end > rStart) return true;
+  }
+  return false;
+}
+
 function matchesAnyPattern(
   text: string,
   authPatterns: string[],
 ): boolean {
+  // v1.x deny-list: optional-auth markers (`auth.optional`,
+  // `authOptional`, `optionalAuth`) must NOT be counted as auth. We
+  // pre-compute the ranges they cover so that auth-pattern matches
+  // falling inside these ranges can be skipped.
+  //
+  // The user-facing rule (from the bug report):
+  //   "if the matched pattern contains 'optional', do NOT count it as auth."
+  //
+  // We interpret "contains" as "the broader identifier/text around the
+  // matched substring contains 'optional'" — which is exactly what the
+  // deny-list ranges capture.
+  const denyRanges = findOptionalAuthRanges(text);
+
+  /**
+   * Returns true if `p` matches `text` at a position NOT covered by an
+   * optional-auth deny range. Iterates ALL occurrences of `p` (not just
+   * the first) so a real auth pattern elsewhere in the window still wins.
+   */
+  const hasCleanMatch = (p: string): boolean => {
+    let idx = text.indexOf(p);
+    while (idx >= 0) {
+      if (!matchOverlapsAnyRange(idx, p.length, denyRanges)) {
+        return true;
+      }
+      idx = text.indexOf(p, idx + 1);
+    }
+    return false;
+  };
+
   // User-configured patterns first (cheap, often fewer than hardcoded).
   for (const p of authPatterns) {
-    if (p && text.includes(p)) return true;
+    if (p && hasCleanMatch(p)) return true;
   }
   // Then hardcoded patterns.
   for (const p of HARDCODED_PATTERNS) {
-    if (text.includes(p)) return true;
+    if (hasCleanMatch(p)) return true;
   }
   return false;
 }

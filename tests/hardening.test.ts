@@ -241,4 +241,62 @@ module.exports = router;
     const output = result.stdout + result.stderr;
     expect(output).toContain('/api/v1/users');
   });
+
+  // ─── v1.x: --framework validation ───────────────────────────────
+
+  it('--framework spring is accepted as an alias for springboot', () => {
+    // Build a minimal Spring Boot project layout so the springboot
+    // scanner has something to scan.
+    const dir = makeTmpDir();
+    mkdirSync(path.join(dir, 'src', 'main', 'java', 'com', 'example'), { recursive: true });
+    writeFileSync(
+      path.join(dir, 'build.gradle'),
+      `plugins { id 'org.springframework.boot' version '3.0.0' }\n`,
+    );
+    writeFileSync(
+      path.join(dir, 'src', 'main', 'java', 'com', 'example', 'VetController.java'),
+      `package com.example;
+
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/vets")
+public class VetController {
+
+    @GetMapping("/vets")
+    public Vets showResourcesVetList() { return null; }
+}
+`,
+    );
+
+    // Without --framework: auto-detect via build.gradle → 'springboot' → 1 route.
+    // With --framework spring: should normalize to 'springboot' and find 1 route.
+    const result = runCLI(`--dir ${dir} --framework spring --format json`, dir);
+    expect(result.exitCode).toBe(0);
+    const output = JSON.parse(result.stdout || '{}');
+    expect(output.scanMeta?.framework).toBe('springboot');
+    expect(output.scannedRoutes?.length).toBe(1);
+    expect(output.scannedRoutes[0].path).toBe('/api/vets/vets');
+  });
+
+  it('--framework with an invalid name exits with code 2', () => {
+    const dir = makeTmpDir();
+    writeFileSync(path.join(dir, 'package.json'), '{"dependencies":{"express":"^4"}}');
+
+    const result = runCLI(`--dir ${dir} --framework notarealframework`, dir);
+    expect(result.exitCode).toBe(2);
+    // The actionable error message must appear in the human-readable stream.
+    expect(result.stderr + result.stdout).toContain("Invalid framework 'notarealframework'");
+    expect(result.stderr + result.stdout).toContain('springboot');
+  });
+
+  it('--framework with an invalid name exits 2 even in machine-readable mode', () => {
+    // In --format json mode, the human-readable banner is suppressed but
+    // exit code 2 must still be returned so CI pipelines fail loudly.
+    const dir = makeTmpDir();
+    writeFileSync(path.join(dir, 'package.json'), '{"dependencies":{"express":"^4"}}');
+
+    const result = runCLI(`--dir ${dir} --framework notarealframework --format json`, dir);
+    expect(result.exitCode).toBe(2);
+  });
 });

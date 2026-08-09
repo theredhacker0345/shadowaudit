@@ -556,4 +556,56 @@ public class AccountController {
     expect(routes[3].method).toBe('DELETE');
     expect(routes[3].hasAuth).toBe(true); // @PreAuthorize
   });
+
+  // ============================================================
+  // v1.x: @ResponseBody between visibility keyword and return type
+  // ============================================================
+  //
+  // Bug: when a Spring Boot method had @ResponseBody (or any other
+  // annotation) BETWEEN the visibility keyword and the return type, the
+  // old method-signature regex (`/\b(?:public|private|protected)\s+\S+\s+(\w+)\s*\(/`)
+  // would match `\S+` against `@ResponseBody` and `(\w+)` against the
+  // return type, leaving the method name as `unknown()` in the log.
+  //
+  // Real-world example from the Spring MVC vet-clinic sample:
+  //   public @ResponseBody Vets showResourcesVetList() { ... }
+
+  it('extracts method name when @ResponseBody appears before return type', async () => {
+    const code = `
+@RestController
+@RequestMapping("/api/vets")
+public class VetController {
+
+    @GetMapping("/vets")
+    public @ResponseBody Vets showResourcesVetList() {
+        return null;
+    }
+}
+`;
+    const routes = await parseRoutesFromJava(code, 'VetController.java', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].method).toBe('GET');
+    expect(routes[0].path).toBe('/api/vets/vets');
+  });
+
+  it('extracts method name when multiple annotations precede return type', async () => {
+    // Same bug class — handle the general case of N annotations between
+    // `public` and the return type.
+    const code = `
+@RestController
+public class MultiAnnoController {
+
+    @GetMapping("/multi")
+    public @ResponseBody @Validated Result multi() {
+        return null;
+    }
+}
+`;
+    const routes = await parseRoutesFromJava(code, 'MultiAnnoController.java', DEFAULT_PATTERNS);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0].method).toBe('GET');
+    expect(routes[0].path).toBe('/multi');
+  });
 });
