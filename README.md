@@ -13,6 +13,13 @@
 
 ## What's New
 
+### v1.3.0 — Framework validation & auth.optional fix
+
+- **Framework validation** — `--framework spring` now works as alias for `springboot`. Invalid framework names exit with code 2.
+- **auth.optional fix** — Express scanner no longer treats `auth.optional`, `authOptional`, `optionalAuth` as auth (they mean auth is OPTIONAL, not required)
+- **Spring Boot @ResponseBody fix** — Methods with `@ResponseBody` annotation now extract correct method name (was showing `unknown()`)
+- 11 new regression tests (426 total)
+
 ### v1.2.0 — ABOM & Composite Risk Scoring
 
 - **ABOM (API Bill of Materials)** — generate a machine-readable inventory of every route in your app (the API equivalent of SBOM). Includes auth status, spec coverage, and per-route risk scores. See the [ABOM section](#api-bill-of-materials-abom) below.
@@ -43,7 +50,7 @@ shadowaudit ships with a colored, table-formatted terminal output. No screenshot
 ### Basic scan (table format)
 
 ```text
-[INFO] shadowaudit v1.2.0
+[INFO] shadowaudit v1.3.0
 [INFO] Directory : ./src
 [INFO] Spec file : ./openapi.json
 [INFO] Framework : express
@@ -137,7 +144,7 @@ Then review the generated spec, fill in response schemas, and use it for delta c
 Add to `.github/workflows/security.yml`:
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v1.2.0
+- uses: darkmaster0345/shadow-Audit@v1.3.0
   with:
     dir: './src'
     spec: './openapi.json'
@@ -250,7 +257,7 @@ Options:
   --spec <path>       Path to OpenAPI/Swagger spec file
   --format <type>     Output format: table, json, sarif, markdown (default: "table")
   --fail-on <level>   Fail CI pipeline on: critical, high, info (default: "critical")
-  --framework <name>  Force framework: express, fastapi, django, flask, nestjs, rails, springboot (Grape auto-detected) (default: "auto")
+  --framework <name>  Force framework: express, fastapi, django, flask, nestjs, rails, springboot (alias: spring) (Grape auto-detected) (default: "auto")
   --generate-spec     Generate OpenAPI spec from scanned routes (no comparison)
   --diff              Show only new findings since last scan (requires --spec)
   --concurrency <n>   Parallel file scan concurrency (default: 8, max: 64)
@@ -350,7 +357,7 @@ The terminal summary printed after a `--abom` run is shown in the [Terminal Prev
   "schema": "abom-1.0",
   "generatedAt": "2026-02-10T14:23:01.000Z",
   "tool": "shadowaudit",
-  "toolVersion": "1.2.0",
+  "toolVersion": "1.3.0",
   "project": {
     "dir": "./src",
     "spec": "./openapi.json",
@@ -525,7 +532,7 @@ Structured JSON for CI dashboards and log aggregators:
 {
   "scanMeta": {
     "tool": "shadowaudit",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "timestamp": "2026-01-15T12:00:00.000Z",
     "stats": { "total": 7, "documented": 5, "undocumented": 2, "critical": 2, "high": 0, "info": 0 }
   },
@@ -562,7 +569,7 @@ Below is the actual terminal output from an end-to-end scan. The test project ha
 
 ```
 [INFO] No config file found, using defaults
-[INFO] shadowaudit v1.2.0
+[INFO] shadowaudit v1.3.0
 [INFO] Directory : /tmp/auth-test
 [INFO] Spec file : /tmp/auth-test/openapi.json
 [INFO] Format    : table
@@ -725,7 +732,7 @@ shadowaudit/
 │   │   └── comment.ts        # PR comment bot
 │   └── utils/
 │       └── logger.ts         # Colored console output
-├── tests/                    # 435 tests across 27 files
+├── tests/                    # 426 tests across 27 files
 │   ├── config.test.ts
 │   ├── comparator.test.ts
 │   ├── diff.test.ts
@@ -762,7 +769,7 @@ shadowaudit/
 │   ├── gitlab-migrate.sh
 │   └── docs-deploy.sh
 ├── action.yml                # GitHub Marketplace Action definition
-├── ROADMAP.md                # v1.1.0 → v1.2.0+ roadmap
+├── ROADMAP.md                # v1.2.0 → v1.3.0+ roadmap
 ├── CONTRIBUTING.md           # How to add framework scanners
 ├── package.json
 ├── tsconfig.json
@@ -781,7 +788,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (435 tests across 27 test files)
+# Run tests (426 tests across 27 test files)
 npm test
 
 # Run in dev mode

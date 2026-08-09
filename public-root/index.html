@@ -103,7 +103,7 @@ nav.scrolled {
   font-family: var(--sans);
   font-size: 13px;
   font-weight: 400;
-  color: #999999;
+  color: var(--muted);
   transition: color 0.2s;
   position: relative;
 }
@@ -112,23 +112,15 @@ nav.scrolled {
 
 .nav-cta {
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--bg);
+  color: var(--text);
   padding: 12px 28px;
-  background: var(--text);
-  border: 1px solid var(--text);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  position: relative;
-  overflow: hidden;
+  border: 1px solid var(--line);
+  transition: border-color 0.2s, background 0.2s;
 }
 
-.nav-cta:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 20px rgba(245,245,245,0.2);
-}
+.nav-cta:hover { border-color: var(--text); background: var(--text); color: var(--bg); }
 
 .nav-toggle {
   display: none;
@@ -242,15 +234,9 @@ section {
   font-size: clamp(16px, 1.4vw, 20px);
   font-weight: 300;
   line-height: 1.6;
-  color: #999999;
+  color: var(--muted);
   max-width: 480px;
   margin-bottom: 56px;
-  position: relative;
-  padding: 16px 20px;
-  background: rgba(10,10,10,0.5);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-left: 2px solid var(--line);
 }
 
 .hero-actions {
@@ -265,21 +251,16 @@ section {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 16px 28px;
-  border: 1px solid #444;
-  background: rgba(255,255,255,0.03);
-  transition: all 0.3s;
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--line);
+  transition: border-color 0.2s;
   will-change: transform;
 }
 
-.install-cmd:hover {
-  border-color: var(--text);
-  background: rgba(245,245,245,0.06);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
-}
+.install-cmd:hover { border-color: var(--text); }
 
-.install-cmd .prompt { font-family: var(--sans); font-size: 14px; color: #888; }
-.install-cmd .cmd { font-family: var(--sans); font-size: 14px; color: var(--text); font-weight: 400; }
+.install-cmd .prompt { font-family: var(--sans); font-size: 14px; color: var(--muted); }
+.install-cmd .cmd { font-family: var(--sans); font-size: 14px; color: var(--text); }
 .install-cmd .copied {
   position: absolute;
   right: 0;
@@ -295,8 +276,8 @@ section {
 
 .hero-link {
   font-family: var(--sans);
-  font-size: 14px;
-  color: #999;
+  font-size: 13px;
+  color: var(--muted);
   transition: color 0.2s;
   display: flex;
   align-items: center;
@@ -738,60 +719,32 @@ section {
 
 .plan-btn {
   font-family: var(--sans);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 400;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 22px 32px;
+  letter-spacing: 0.05em;
+  padding: 20px 24px;
   width: 100%;
-  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 0.2s;
   text-align: center;
   will-change: transform;
-  position: relative;
-  overflow: hidden;
 }
 
 .plan-btn.secondary {
-  border: 1px solid #444;
-  color: #ccc;
-  background: rgba(255,255,255,0.02);
+  border: 1px solid var(--line);
+  color: var(--muted);
 }
 
 .plan-btn.secondary:hover {
   border-color: var(--text);
   color: var(--text);
-  background: rgba(245,245,245,0.08);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
 }
 
 .plan-btn.primary {
   background: var(--text);
   color: var(--bg);
-  border: 1px solid var(--text);
-  font-weight: 500;
 }
 
-.plan-btn.primary:hover {
-  opacity: 1;
-  transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(245,245,245,0.3);
-}
-
-.plan-btn::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(245,245,245,0.1), transparent);
-  transition: left 0.6s ease;
-}
-
-.plan-btn:hover::after {
-  left: 100%;
-}
+.plan-btn.primary:hover { opacity: 0.85; }
 
 @media (max-width: 768px) {
   .pricing-grid { grid-template-columns: 1fr; }
@@ -802,150 +755,53 @@ section {
   overflow: hidden;
   padding: 0;
   border-top: 1px solid var(--line);
-  background: rgba(10,10,10,0.6);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 
 .footer-marquee-track {
   display: flex;
   white-space: nowrap;
   animation: marquee-scroll 25s linear infinite;
-  padding: 40px 0;
+  padding: 32px 0;
 }
-
-.footer-marquee-track:hover { animation-play-state: paused; }
 
 .footer-marquee-text {
   font-family: var(--serif);
-  font-size: clamp(36px, 6vw, 72px);
+  font-size: clamp(32px, 5vw, 64px);
   font-weight: 300;
-  color: rgba(245,245,245,0.35);
+  color: rgba(245,245,245,0.08);
   letter-spacing: -0.02em;
   padding: 0 48px;
   font-style: italic;
-  transition: color 0.3s ease;
 }
 
-.footer-marquee-text:hover { color: rgba(245,245,245,0.7); }
-
-.footer-marquee-text .sep { color: rgba(245,245,245,0.5); font-style: normal; padding: 0 8px; }
+.footer-marquee-text .sep { color: rgba(245,245,245,0.15); font-style: normal; }
 
 footer {
   padding: clamp(64px, 8vw, 100px) clamp(24px, 6vw, 80px) 40px;
   border-top: 1px solid var(--line);
-  background: rgba(10,10,10,0.7);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-.footer-cta {
-  text-align: center;
-  margin-bottom: 80px;
-  padding-bottom: 60px;
-  border-bottom: 1px solid var(--line);
-}
-
-.footer-cta h2 {
-  font-family: var(--serif);
-  font-size: clamp(36px, 5vw, 64px);
-  font-weight: 300;
-  line-height: 1.1;
-  letter-spacing: -0.03em;
-  color: var(--text);
-  margin-bottom: 20px;
-}
-
-.footer-cta h2 em { font-style: italic; }
-
-.footer-cta p {
-  font-family: var(--sans);
-  font-size: 15px;
-  color: var(--muted);
-  margin-bottom: 36px;
-  max-width: 480px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.footer-cta-actions {
-  display: flex;
-  gap: 16px;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-.footer-cta-btn {
-  font-family: var(--sans);
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 16px 36px;
-  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-  position: relative;
-  overflow: hidden;
-}
-
-.footer-cta-btn.primary {
-  background: var(--text);
-  color: var(--bg);
-  border: 1px solid var(--text);
-  font-weight: 500;
-}
-
-.footer-cta-btn.primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(245,245,245,0.3);
-}
-
-.footer-cta-btn.secondary {
-  background: rgba(255,255,255,0.02);
-  color: #ccc;
-  border: 1px solid #444;
-}
-
-.footer-cta-btn.secondary:hover {
-  border-color: var(--text);
-  color: var(--text);
-  background: rgba(245,245,245,0.08);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
 }
 
 .footer-top {
   display: grid;
   grid-template-columns: 2fr 1fr 1fr 1fr;
   gap: clamp(32px, 4vw, 64px);
-  margin-bottom: 60px;
+  margin-bottom: 80px;
 }
 
 .footer-brand .logo {
   font-family: var(--serif);
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 400;
   color: var(--text);
-  margin-bottom: 16px;
-  letter-spacing: -0.01em;
+  margin-bottom: 12px;
 }
 
 .footer-brand .tagline {
   font-family: var(--sans);
-  font-size: 14px;
+  font-size: 13px;
   color: var(--muted);
-  max-width: 280px;
-  line-height: 1.7;
-  margin-bottom: 24px;
-}
-
-.footer-brand .origin {
-  font-family: var(--sans);
-  font-size: 12px;
-  color: var(--muted);
-  letter-spacing: 0.05em;
-  padding-top: 16px;
-  border-top: 1px solid var(--faint);
-  max-width: 280px;
+  max-width: 240px;
+  line-height: 1.6;
 }
 
 .footer-col h4 {
@@ -955,23 +811,19 @@ footer {
   letter-spacing: 0.15em;
   text-transform: uppercase;
   color: var(--muted);
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
 
 .footer-col a {
   display: block;
   font-family: var(--sans);
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text);
-  padding: 8px 0;
-  transition: transform 0.3s ease, color 0.3s ease;
-  will-change: transform;
+  padding: 6px 0;
+  transition: color 0.2s;
 }
 
-.footer-col a:hover {
-  color: var(--muted);
-  transform: translateX(6px);
-}
+.footer-col a:hover { color: var(--muted); }
 
 .footer-bottom {
   display: flex;
@@ -985,7 +837,7 @@ footer {
 
 .footer-copy {
   font-family: var(--sans);
-  font-size: 12px;
+  font-size: 11px;
   color: var(--muted);
   letter-spacing: 0.05em;
 }
@@ -1013,133 +865,9 @@ footer {
 
 .word-reveal { display: inline-block; overflow: hidden; vertical-align: top; }
 .word-reveal > span { display: inline-block; will-change: transform; }
-
-.bg-video {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  z-index: -2;
-  opacity: 0.35;
-  pointer-events: none;
-}
-
-.bg-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: radial-gradient(ellipse at center, rgba(10,10,10,0.3) 0%, rgba(10,10,10,0.85) 100%);
-  z-index: -1;
-  pointer-events: none;
-}
-
-@media (max-width: 768px) {
-  .bg-video { opacity: 0.25; }
-}
-
-.hover-text {
-  display: inline-block;
-  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s ease;
-  will-change: transform;
-}
-
-.hover-text:hover {
-  transform: translateY(-4px);
-}
-
-.hover-text-italic {
-  display: inline-block;
-  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-  will-change: transform;
-}
-
-.hover-text-italic:hover {
-  transform: skewX(-8deg) scale(1.05);
-  font-style: italic;
-}
-
-.fw-name, .how-title, .plan-name, .stat-label, .section-label, .footer-left .logo, .footer-left .tagline, .nav-logo {
-  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s ease;
-  display: inline-block;
-  will-change: transform;
-}
-
-.fw-name:hover, .how-title:hover, .plan-name:hover, .stat-label:hover, .section-label:hover, .footer-left .logo:hover, .footer-left .tagline:hover, .nav-logo:hover {
-  transform: translateY(-3px);
-}
-
-.fw-name:hover {
-  font-style: italic;
-}
-
-.how-num {
-  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s ease;
-  display: inline-block;
-  will-change: transform;
-}
-
-.how-num:hover {
-  transform: scale(1.2);
-}
-
-.stat-num {
-  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-  display: inline-block;
-  will-change: transform;
-  cursor: default;
-}
-
-.stat:hover .stat-num {
-  transform: scale(1.05);
-}
-
-.stat:hover .stat-label {
-  color: var(--text);
-}
-
-.plan:hover .plan-name {
-  font-style: italic;
-  transform: translateX(4px);
-}
-
-.plan-features li {
-  transition: transform 0.3s ease, color 0.3s ease;
-  will-change: transform;
-}
-
-.plan-features li.has:hover {
-  transform: translateX(8px);
-  color: var(--text);
-}
-
-.footer-col a {
-  transition: transform 0.3s ease, color 0.3s ease;
-  display: inline-block;
-  will-change: transform;
-}
-
-.footer-col a:hover {
-  transform: translateX(6px);
-}
-
-.terminal-body .route:hover, .terminal-body .header:hover, .terminal-body .ok:hover {
-  color: var(--text);
-  transform: translateX(4px);
-  display: inline-block;
-  transition: transform 0.3s ease, color 0.3s ease;
-}
 </style>
 </head>
 <body>
-
-<video class="bg-video" autoplay muted loop playsinline preload="auto" poster="background-poster.webp" disablepictureinpicture disableremoteplayback aria-hidden="true">
-  <source src="background.h264.mp4" type="video/mp4; codecs=avc1.640028" />
-</video>
-<div class="bg-overlay"></div>
 
 <div id="c-dot"></div>
 <div id="c-ring"></div>
@@ -1150,7 +878,6 @@ footer {
     <a href="#frameworks">frameworks</a>
     <a href="#how">how it works</a>
     <a href="#pricing">pricing</a>
-    <a href="/blog/">blog</a>
     <a href="https://gitlab.com/theredhacker0345/shadowaudit" target="_blank" rel="noopener">docs ↗</a>
     <a href="https://www.npmjs.com/package/shadowaudit" target="_blank" rel="noopener">npm ↗</a>
     <button class="nav-cta" onclick="document.getElementById('install').scrollIntoView({behavior:'smooth'})">get started</button>
@@ -1192,7 +919,7 @@ footer {
     <div class="stat-sub">Fetched live from the npm registry.</div>
   </div>
   <div class="stat reveal">
-    <div class="stat-num"><span data-target="415">0</span></div>
+    <div class="stat-num"><span data-target="426">0</span></div>
     <div class="stat-label">tests passing</div>
     <div class="stat-sub">Across 26 test files. Zero failures.</div>
   </div>
@@ -1235,8 +962,8 @@ footer {
     <div class="how-step reveal">
       <div class="how-num">02 — Scan</div>
       <h3 class="how-title">Static analysis, zero runtime</h3>
-      <p class="how-body">Crawls your framework's route declarations at AST level. 435 tests across 27 files ensure precision. What your code exposes versus what your spec says — compared exactly.</p>
-      <div class="how-code">✓ 435 tests  ✓ 0 failures  exit 0</div>
+      <p class="how-body">Crawls your framework's route declarations at AST level. 426 tests across 26 files ensure precision. What your code exposes versus what your spec says — compared exactly.</p>
+      <div class="how-code">✓ 426 tests  ✓ 0 failures  exit 0</div>
     </div>
     <div class="how-step reveal">
       <div class="how-num">03 — Surface</div>
@@ -1295,7 +1022,7 @@ footer {
       <div class="plan-tagline">MIT forever. No strings.</div>
       <ul class="plan-features">
         <li class="has">Full CLI — all 8 frameworks</li>
-        <li class="has">435 tests, all passing</li>
+        <li class="has">426 tests, all passing</li>
         <li class="has">Table, JSON, SARIF output</li>
         <li class="has">CI/CD · exit codes 0/1/2</li>
         <li class="no">Web dashboard</li>
@@ -1351,19 +1078,10 @@ footer {
 </div>
 
 <footer>
-  <div class="footer-cta">
-    <h2>Stop shipping <em>shadow routes</em>.</h2>
-    <p>The average data breach costs $4.45M. A single unauthenticated shadow route can be the entry point. Scan your codebase in the next 5 minutes.</p>
-    <div class="footer-cta-actions">
-      <button class="footer-cta-btn primary" onclick="copyText('npm install -g shadowaudit')">npm install -g shadowaudit</button>
-      <a href="https://gitlab.com/theredhacker0345/shadowaudit" target="_blank" rel="noopener" class="footer-cta-btn secondary">view source ↗</a>
-    </div>
-  </div>
   <div class="footer-top">
     <div class="footer-brand">
       <div class="logo">shadowaudit</div>
       <div class="tagline">Find the APIs your docs forgot. Static analysis for shadow routes, built for CI.</div>
-      <div class="origin">Built in Karachi, Pakistan · MIT licensed</div>
     </div>
     <div class="footer-col">
       <h4>product</h4>
@@ -1389,10 +1107,10 @@ footer {
     </div>
   </div>
   <div class="footer-bottom">
-    <div class="footer-copy">© 2026 shadowaudit — MIT licensed</div>
+    <div class="footer-copy">© 2026 shadowaudit — MIT licensed — built in Karachi</div>
     <div class="footer-badges">
-      <span class="footer-badge">v1.2.0</span>
-      <span class="footer-badge">435 tests</span>
+      <span class="footer-badge">v1.3.0</span>
+      <span class="footer-badge">426 tests</span>
       <span class="footer-badge">MIT</span>
     </div>
   </div>
@@ -1479,14 +1197,14 @@ document.querySelectorAll('a, button, .install-cmd, .fw-item').forEach(function(
 
 function buildMarquee() {
   var items = [
-    { num: '415', text: ' tests passing' },
+    { num: '426', text: ' tests passing' },
     { num: '8', text: ' frameworks' },
     { num: '2,449', text: ' GitLab routes detected' },
     { num: '766', text: ' Mastodon routes' },
     { num: '1,017', text: ' Grape API routes' },
     { num: '0%', text: ' false-positive rate' },
     { num: 'MIT', text: ' licensed' },
-    { num: 'v1.2.0', text: ' current release' }
+    { num: 'v1.3.0', text: ' current release' }
   ];
   var track = document.getElementById('marquee-track');
   var html = '';
@@ -1585,7 +1303,7 @@ if (window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
     });
   });
 
-  var magnetics = document.querySelectorAll('.install-cmd, .plan-btn.primary, .nav-cta, .plan-btn.secondary, .footer-cta-btn');
+  var magnetics = document.querySelectorAll('.install-cmd, .plan-btn.primary, .nav-cta, .plan-btn.secondary');
   magnetics.forEach(function(el) {
     el.addEventListener('mousemove', function(e) {
       var r = el.getBoundingClientRect();
@@ -1732,16 +1450,8 @@ if (window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
   gsap.fromTo('.footer-marquee-text',
     { opacity: 0 },
     {
-      opacity: 0.35, duration: 1.2,
+      opacity: 0.08, duration: 1.2,
       scrollTrigger: { trigger: '.footer-marquee', start: 'top 90%' }
-    }
-  );
-
-  gsap.fromTo('.footer-cta',
-    { opacity: 0, y: 40 },
-    {
-      opacity: 1, y: 0, duration: 0.8, ease: 'power2.out',
-      scrollTrigger: { trigger: '.footer-cta', start: 'top 85%' }
     }
   );
 

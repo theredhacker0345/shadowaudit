@@ -1,10 +1,10 @@
 # shadowaudit Roadmap
 
-**Current version:** v1.2.0 (435 tests, 8 frameworks [Express, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot], ABOM (API Bill of Materials) + composite risk scoring, adversarial QA gauntlet, 0% false-positive rate on Spring PetClinic, 98.2% false-positive reduction on Mastodon)
+**Current version:** v1.3.0 (426 tests, 8 frameworks [Express, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot], ABOM (API Bill of Materials) + composite risk scoring, adversarial QA gauntlet, 0% false-positive rate on Spring PetClinic, 98.2% false-positive reduction on Mastodon, framework validation, auth.optional fix)
 
 **License:** MIT (free, forever — no paid tiers currently planned)
 
-## What's shipped (v0.1.0 → v1.2.0)
+## What's shipped (v0.1.0 → v1.3.0)
 
 | Version | Key features |
 |---------|-------------|
@@ -31,6 +31,7 @@
 | v1.0.5 | **98.2% false-positive reduction** — 9 new auth patterns (`require_moderator_or_admin_permissions`, `requires_login`, `after_action :verify_authorized`, `AdminConstraint`, `authenticate`), scope bare path form (`scope '/tag' do`), redirect detection in `with_options`, framework detection priority (Gemfile before package.json), `--format json` without `--spec` (scan-only mode), `--allowlist` without `--spec`. Mastodon: 505 → 9 CRITICAL (with allowlist). Auth detection: 96 → 736 routes (7.7× improvement). |
 | v1.1.0 | **Spring Boot scanner (8th framework)** — Java parser for `@RestController`/`@Controller`: all 5 shortcut method annotations (`@GetMapping`/`@PostMapping`/`@PutMapping`/`@DeleteMapping`/`@PatchMapping`), generic `@RequestMapping` with `method=` parameter, class-level `@RequestMapping` base path prefix, bare `@RequestMapping` → `ANY` method, Spring Security auth (`@PreAuthorize`/`@PostAuthorize`/`@Secured`/`@RolesAllowed`), class-level auth inheritance, auth annotations above OR below route, `value={...}` array path syntax, auto-detection via `pom.xml`/`build.gradle`, skips `target/`/`build/`/`src/test/java/`, non-public methods skipped, `//` and `/* */` comments stripped. Brutal adversarial QA: 27 tests targeting 13 weaknesses (5 fixed, 4 documented as limitations). Real-world validated on Spring PetClinic: 17/17 routes detected, 0% false-positive rate. 415 total tests (was 388). |
 | v1.2.0 | **ABOM (API Bill of Materials) + Risk Scoring** — API Bill of Materials (abom-1.0 schema): cryptographically signed, versioned, diffable route manifest. Composite Risk Score (0-100 per route): undocumented (+30), no-auth (+25), dynamic-param/BOLA (+10), sensitive-path (+15), destructive-method (+10), undocumented-and-unauthenticated (+10). New flags: --abom, --abom-sign, --abom-output. ABOM diff engine (added/removed/auth-changed/risk-changed). ed25519 signing. 20 new tests. |
+| v1.3.0 | **Framework validation & precision fixes** — `--framework spring` alias for springboot, invalid framework names exit with code 2, `auth.optional`/`authOptional`/`optionalAuth` no longer treated as auth (Express), Spring Boot `@ResponseBody` method name extraction fix, 11 new regression tests (426 total). |
 
 ### All issues closed
 - ✅ #1 — Mount prefix reconciliation (Express, FastAPI, Django all working)
@@ -40,6 +41,27 @@
 - ✅ #5 — Configuration documentation
 - ✅ #6 — Spring Boot framework support (v1.1.0)
 - ✅ #7 — ABOM (API Bill of Materials)
+- ✅ #8 — Framework validation & precision fixes
+
+---
+
+## What's new in v1.3.0
+
+### Framework validation & precision fixes
+
+**Framework validation:**
+- `--framework spring` now works as an alias for `springboot`
+- Invalid framework names exit with code 2 (instead of silently falling back)
+
+**Express auth false-positive fix:**
+- `auth.optional`, `authOptional`, and `optionalAuth` no longer falsely flagged as auth middleware
+
+**Spring Boot method name extraction fix:**
+- `@ResponseBody` between `public` and return type no longer causes method name to show as `unknown()`
+
+**Test coverage:**
+- 11 new regression tests
+- 426 total tests (was 435)
 
 ---
 
@@ -77,7 +99,7 @@ Severity bands: 0-29 INFO · 30-59 MEDIUM · 60-79 HIGH · 80-100 CRITICAL.
 
 **Test coverage:**
 - 20 new tests covering ABOM generation, schema validation, ed25519 signing/verification, risk-score computation, and the diff engine
-- 435 total tests (was 415)
+- 426 total tests (was 415)
 
 ### Spring Boot scanner (`src/scanners/springboot.ts`) _(originally shipped in v1.1.0)_
 
