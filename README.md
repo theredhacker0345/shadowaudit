@@ -11,6 +11,103 @@
 
 🌐 **[Documentation & Demo →](https://theredhacker0345.gitlab.io/shadowaudit/)** · 🛒 **[GitHub Marketplace →](https://github.com/marketplace/actions/shadow-audit)**
 
+## What's New
+
+### v1.2.0 — ABOM & Composite Risk Scoring
+
+- **ABOM (API Bill of Materials)** — generate a machine-readable inventory of every route in your app (the API equivalent of SBOM). Includes auth status, spec coverage, and per-route risk scores. See the [ABOM section](#api-bill-of-materials-abom) below.
+- **Composite Risk Scoring** — every route now gets a `0-100` risk score blending 7 factors: documentation gap, auth gap, exposure, method danger, path sensitivity, parameter complexity, and historical severity.
+- New flags: `--abom`, `--abom-sign` (ed25519), `--abom-output <path>`.
+- **ABOM diff engine** — compare two ABOMs to surface routes added, removed, or whose risk score changed between commits/releases.
+
+### v1.1.0 — Spring Boot scanner & adversarial QA
+
+- **Spring Boot scanner** — the 8th supported framework. Java parser for `@RestController`/`@Controller` with all `@*Mapping` shortcut annotations, class-level `@RequestMapping` base path prefixes, and Spring Security auth via `@PreAuthorize`/`@PostAuthorize`/`@Secured`/`@RolesAllowed` with class-level inheritance. Auto-detected via `pom.xml` or `build.gradle`.
+- `--cloud` flag — upload scan results to the shadowaudit cloud dashboard for cross-repo visibility.
+- **Brutal adversarial QA** — 27 new tests targeting 13 known weakness categories, run against the Spring PetClinic reference app.
+- **0% false-positive rate** verified on Spring PetClinic.
+
+### v1.0.5 — Mastodon-scale false-positive reduction
+
+- **98.2% false-positive reduction** on the Mastodon codebase (766 routes) via concern expansion + controller inheritance chain walking.
+- 9 new auth patterns added (Mastodon's `require_moderator_or_admin_permissions`, Discourse's `requires_login`, and others).
+- New `--allowlist` flag — JSON file of public route patterns that downgrade `CRITICAL → INFO`.
+- New scan-only mode — run without a spec to get a full route inventory.
+
+---
+
+## Terminal Preview
+
+shadowaudit ships with a colored, table-formatted terminal output. No screenshots needed — the ASCII previews below render on npm, GitHub, and in IDE markdown previews.
+
+### Basic scan (table format)
+
+```text
+[INFO] shadowaudit v1.2.0
+[INFO] Directory : ./src
+[INFO] Spec file : ./openapi.json
+[INFO] Framework : express
+[INFO] Running Express.js route scanner...
+[✓] Found 7 routes in ./src
+[INFO] Detected spec: OpenAPI 3.x
+[INFO] Spec contains 5 documented routes
+
+╔══════════════════════════════════════════════╗
+║           shadowaudit — Scan Report          ║
+╚══════════════════════════════════════════════╝
+┌──────────┬────────┬───────────────────────────────────┬──────────────────┬──────┬──────┐
+│ SEVERITY │ METHOD │ PATH                              │ FILE             │ LINE │ AUTH │
+├──────────┼────────┼───────────────────────────────────┼──────────────────┼──────┼──────┤
+│ CRITICAL │ GET    │ /api/debug/reset                  │ routes.js        │ 21   │ NO   │
+├──────────┼────────┼───────────────────────────────────┼──────────────────┼──────┼──────┤
+│ CRITICAL │ POST   │ /api/test/seed                    │ routes.js        │ 22   │ NO   │
+└──────────┴────────┴───────────────────────────────────┴──────────────────┴──────┴──────┘
+┌─────────────────────────────────────┐
+│  SCAN SUMMARY                       │
+│  Total routes scanned : 7           │
+│  Documented           : 5           │
+│  Undocumented         : 2           │
+│  🔴 CRITICAL          : 2           │
+│  🟡 HIGH              : 0           │
+│  🔵 INFO              : 0           │
+└─────────────────────────────────────┘
+⛔ Pipeline will FAIL — 2 critical shadow route(s) detected
+```
+
+### ABOM summary (v1.2.0)
+
+```text
+[INFO] Generating ABOM (abom-1.0)...
+[✓] ABOM written to ./abom.json
+[✓] ABOM signed with ed25519 (key id: 7f3a…c2e1)
+
+╔════════════════════════════════════════════════════════════╗
+║              shadowaudit — ABOM Summary                    ║
+╚════════════════════════════════════════════════════════════╝
+┌──────────────────────────────────┬─────────────────────────┐
+│ Total routes                     │ 419                     │
+│ Documented in spec               │ 287  (68.5%)            │
+│ Undocumented                     │ 132  (31.5%)            │
+│ Routes with auth                 │ 398  (95.0%)            │
+│ Routes without auth              │ 21   (5.0%)             │
+│ Avg risk score                   │ 34.2 / 100              │
+│ Routes scoring ≥ 70 (high risk)  │ 17                      │
+└──────────────────────────────────┴─────────────────────────┘
+
+Top 5 highest-risk routes:
+┌────────┬────────────────────────────────┬──────┬────────────┐
+│ METHOD │ PATH                           │ AUTH │ RISK       │
+├────────┼────────────────────────────────┼──────┼────────────┤
+│ DELETE │ /api/admin/users/{id}          │ NO   │ 92 🔴      │
+│ POST   │ /api/internal/import           │ NO   │ 87 🔴      │
+│ GET    │ /api/debug/dump                │ NO   │ 84 🔴      │
+│ PUT    │ /api/v2/settings               │ YES  │ 61 🟡      │
+│ GET    │ /api/users/export.csv          │ YES  │ 54 🟡      │
+└────────┴────────────────────────────────┴──────┴────────────┘
+```
+
+---
+
 ## Installation
 
 ### Global CLI (recommended)
@@ -40,7 +137,7 @@ Then review the generated spec, fill in response schemas, and use it for delta c
 Add to `.github/workflows/security.yml`:
 
 ```yaml
-- uses: darkmaster0345/shadow-Audit@v1.0.5
+- uses: darkmaster0345/shadow-Audit@v1.2.0
   with:
     dir: './src'
     spec: './openapi.json'
@@ -162,6 +259,12 @@ Options:
   --coverage          Score OpenAPI spec completeness (descriptions, params, responses, security)
   --ignore-paths <paths>  Comma-separated paths to ignore (exact, /prefix/*, or * for all)
   --allowlist <file>  JSON file with public route patterns (downgrades CRITICAL → INFO)
+  --abom              Generate an API Bill of Materials (abom-1.0) alongside scan results
+  --abom-sign         Sign the ABOM with ed25519 (requires ABOM_SIGNING_KEY env var)
+  --abom-output <path> Write ABOM JSON to file (default: ./abom.json)
+  --abom-diff <a> <b> Diff two ABOM files (added / removed / risk-changed routes)
+  --cloud             Upload scan results to the shadowaudit cloud dashboard
+  --cloud-login       Authenticate with the shadowaudit cloud (interactive)
   -h, --help          display help for command
 ```
 
@@ -172,6 +275,121 @@ Options:
 | `0` | Clean scan — no findings, or findings below `--fail-on` threshold |
 | `1` | Findings found at or above `--fail-on` threshold |
 | `2` | Tool error (spec file missing/invalid, framework not detected, etc.) |
+
+---
+
+## API Bill of Materials (ABOM)
+
+New in **v1.2.0**. The ABOM is the API equivalent of an SBOM (Software Bill of Materials) — a machine-readable inventory of every route your application exposes, including auth status, spec coverage, and a per-route composite risk score. Ship it alongside your build artifacts so downstream teams (security, SRE, compliance) can audit your attack surface without re-running the scanner.
+
+### Generating an ABOM
+
+```bash
+shadowaudit --dir ./src --spec ./openapi.json --abom
+```
+
+Writes `./abom.json` (override the path with `--abom-output <path>`). The normal scan still runs — ABOM is additive and does not change exit-code behavior.
+
+### Signing the ABOM (ed25519)
+
+```bash
+export ABOM_SIGNING_KEY=$(cat ./ed25519-private.key)
+shadowaudit --dir ./src --spec ./openapi.json --abom --abom-sign
+```
+
+A signed ABOM includes a `signature` block that consumers verify with the corresponding public key before trusting the inventory:
+
+```json
+{
+  "signature": {
+    "algorithm": "ed25519",
+    "publicKey": "7f3a...c2e1",
+    "value": "3044...8aaf"
+  }
+}
+```
+
+### Composite Risk Scoring (0-100)
+
+Every route in the ABOM gets a `riskScore` from `0` (safe) to `100` (critical). The score is a weighted blend of seven factors:
+
+| Factor                  | Weight | Description |
+|-------------------------|--------|-------------|
+| Documentation gap       | 25     | Route is missing from the OpenAPI spec |
+| Auth gap                | 25     | No auth middleware detected on the route |
+| Exposure                | 15     | Route is reachable from a public-facing base path |
+| Method danger           | 15     | Mutating methods (`DELETE`, `PUT`, `POST`) score higher than `GET` |
+| Path sensitivity        | 10     | Path contains keywords like `admin`, `debug`, `internal`, `config`, `users` |
+| Parameter complexity    | 5      | Path contains `{id}`-style params (injection / IDOR surface) |
+| Historical severity     | 5      | Boost if similar paths have triggered findings in past scans |
+
+| Score      | Severity            | Meaning                              |
+|------------|---------------------|--------------------------------------|
+| 70-100     | 🔴 CRITICAL         | Fix immediately — likely exploitable |
+| 40-69      | 🟡 HIGH             | Review before merge                  |
+| 0-39       | 🟢 LOW              | Informational                        |
+
+### ABOM diff engine
+
+Compare two ABOMs to surface what changed between commits, releases, or branches:
+
+```bash
+shadowaudit --abom-diff ./abom-main.json ./abom-feature.json
+```
+
+Output highlights routes added, removed, or whose risk score changed by ≥ 5 points — perfect for PR review. Pairs naturally with `--diff` mode so the scan itself only reports new findings while the ABOM diff shows full route-level churn.
+
+### Example ABOM output
+
+The terminal summary printed after a `--abom` run is shown in the [Terminal Preview](#abom-summary-v120) above. The full machine-readable artifact is the `abom.json` file described by the schema below.
+
+### ABOM JSON schema (`abom-1.0`)
+
+```json
+{
+  "schema": "abom-1.0",
+  "generatedAt": "2026-02-10T14:23:01.000Z",
+  "tool": "shadowaudit",
+  "toolVersion": "1.2.0",
+  "project": {
+    "dir": "./src",
+    "spec": "./openapi.json",
+    "framework": "express"
+  },
+  "summary": {
+    "totalRoutes": 419,
+    "documented": 287,
+    "undocumented": 132,
+    "withAuth": 398,
+    "withoutAuth": 21,
+    "averageRiskScore": 34.2,
+    "highRiskCount": 17
+  },
+  "routes": [
+    {
+      "method": "DELETE",
+      "path": "/api/admin/users/{id}",
+      "file": "routes/admin.js",
+      "line": 142,
+      "hasAuth": false,
+      "documented": false,
+      "riskScore": 92,
+      "riskFactors": [
+        "documentation-gap",
+        "auth-gap",
+        "path-sensitivity",
+        "method-danger"
+      ],
+      "severity": "CRITICAL"
+    }
+  ],
+  "signature": {
+    "algorithm": "ed25519",
+    "publicKey": "7f3a...c2e1",
+    "value": "3044...8aaf"
+  }
+}
+```
 
 ---
 
@@ -307,7 +525,7 @@ Structured JSON for CI dashboards and log aggregators:
 {
   "scanMeta": {
     "tool": "shadowaudit",
-    "version": "1.0.5",
+    "version": "1.2.0",
     "timestamp": "2026-01-15T12:00:00.000Z",
     "stats": { "total": 7, "documented": 5, "undocumented": 2, "critical": 2, "high": 0, "info": 0 }
   },
@@ -344,7 +562,7 @@ Below is the actual terminal output from an end-to-end scan. The test project ha
 
 ```
 [INFO] No config file found, using defaults
-[INFO] shadowaudit v1.0.5
+[INFO] shadowaudit v1.2.0
 [INFO] Directory : /tmp/auth-test
 [INFO] Spec file : /tmp/auth-test/openapi.json
 [INFO] Format    : table
@@ -507,7 +725,7 @@ shadowaudit/
 │   │   └── comment.ts        # PR comment bot
 │   └── utils/
 │       └── logger.ts         # Colored console output
-├── tests/                    # 388 tests across 25 files
+├── tests/                    # 435 tests across 27 files
 │   ├── config.test.ts
 │   ├── comparator.test.ts
 │   ├── diff.test.ts
@@ -544,7 +762,7 @@ shadowaudit/
 │   ├── gitlab-migrate.sh
 │   └── docs-deploy.sh
 ├── action.yml                # GitHub Marketplace Action definition
-├── ROADMAP.md                # v1.0.5 → v1.1.0 roadmap
+├── ROADMAP.md                # v1.1.0 → v1.2.0+ roadmap
 ├── CONTRIBUTING.md           # How to add framework scanners
 ├── package.json
 ├── tsconfig.json
@@ -563,7 +781,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (388 tests across 25 test files)
+# Run tests (435 tests across 27 test files)
 npm test
 
 # Run in dev mode

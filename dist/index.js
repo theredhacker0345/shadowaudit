@@ -57,6 +57,7 @@ const diff_1 = require("./diff");
 const watch_1 = require("./watch");
 const comparator_2 = require("./comparator");
 const cloud_1 = require("./cloud");
+const abom_1 = require("./abom");
 const program = new commander_1.Command();
 program
     .name('shadowaudit')
@@ -76,7 +77,10 @@ program
     .option('--ignore-paths <paths>', 'v1.0.1+ — Comma-separated paths to ignore (exact, /prefix/*, or * for all)')
     .option('--allowlist <file>', 'v1.0.4+ — JSON file with public route patterns (downgrades CRITICAL → INFO)')
     .option('--cloud', 'v1.1.0+ — Push scan results to shadowaudit.dev dashboard (Pro tier)')
-    .option('--cloud-login <token>', 'v1.1.0+ — Save your shadowaudit.dev API token for --cloud');
+    .option('--cloud-login <token>', 'v1.1.0+ — Save your shadowaudit.dev API token for --cloud')
+    .option('--abom', 'v1.2.0+ — Generate API Bill of Materials (ABOM) manifest')
+    .option('--abom-sign <key>', 'v1.2.0+ — Sign the ABOM with an ed25519 private key file')
+    .option('--abom-output <path>', 'v1.2.0+ — Output path for ABOM manifest (default: ./abom.json)');
 /**
  * Auto-detects the web framework of a project by inspecting dependency
  * manifest files. Returns null if no framework can be confidently detected.
@@ -403,8 +407,8 @@ async function main() {
         process.exit(2);
     }
     if (!config.spec && !options.watch && !options.coverage) {
-        // v1.0.5: --coverage, --allowlist, and --format json/markdown don't need --spec
-        if (options.coverage || options.allowlist || config.format === 'json' || config.format === 'markdown') {
+        // v1.0.5: --coverage, --allowlist, --abom, and --format json/markdown don't need --spec
+        if (options.coverage || options.allowlist || options.abom || config.format === 'json' || config.format === 'markdown') {
             // Don't exit — let the code flow to scan-only output
         }
         else {
@@ -533,7 +537,8 @@ async function main() {
                 scannedRoutes: scannedRoutes.filter(r => r.method !== 'USE'),
             };
             console.log(JSON.stringify(scanOutput, null, 2));
-            process.exit(0);
+            if (!options.abom)
+                process.exit(0);
         }
         else if (config.format === 'markdown') {
             console.log = origConsoleLog;
@@ -551,7 +556,8 @@ async function main() {
                 lines.push(`\n*...and ${scannedRoutes.length - 50} more routes*`);
             }
             console.log(lines.join('\n'));
-            process.exit(0);
+            if (!options.abom)
+                process.exit(0);
         }
         else {
             // Table format — show route list
@@ -576,7 +582,10 @@ async function main() {
             }
             // In table mode, always show feedback line
             console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
-            process.exit(0);
+            // v1.2.2: Don't exit if --abom is set — let the code flow to ABOM generation
+            if (!options.abom) {
+                process.exit(0);
+            }
         }
     }
     // v0.7.0: Extracted into a function so --watch can call it on every file-change event.
@@ -846,6 +855,37 @@ async function main() {
     // v1.0.2: Feedback line — printed after all output, only in table format
     if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
         console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
+    }
+    // v1.2.0: ABOM (API Bill of Materials) generation
+    if (options.abom === true) {
+        const scanResult = result;
+        const findings = scanResult?.findings ?? [];
+        const documentedPaths = new Set();
+        if (scanResult?.documentedRoutes) {
+            for (const dr of scanResult.documentedRoutes) {
+                documentedPaths.add(dr.path);
+            }
+        }
+        const manifest = (0, abom_1.generateABOM)(scannedRoutes, findings, {
+            framework,
+            directory: config.dir || '.',
+            specFile: config.spec || null,
+            toolVersion: package_json_1.version,
+            documentedPaths,
+        });
+        const signedManifest = options.abomSign
+            ? (0, abom_1.signABOM)(manifest, options.abomSign)
+            : manifest;
+        const outputPath = options.abomOutput || './abom.json';
+        fs.writeFileSync(outputPath, JSON.stringify(signedManifest, null, 2));
+        if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
+            console.log((0, abom_1.formatABOMSummary)(signedManifest));
+            logger_1.logger.success(`ABOM manifest written to ${outputPath}`);
+        }
+        else {
+            // In machine-readable mode, still write the file but don't print summary
+            logger_1.logger.info(`ABOM manifest written to ${outputPath}`);
+        }
     }
     // v1.1.0: Cloud upload + upgrade trigger
     // If --cloud is set, push scan results to the dashboard.
