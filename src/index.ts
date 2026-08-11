@@ -23,7 +23,10 @@ import { loadCache, saveCache, computeDiff, ensureGitignore, CACHE_FILENAME, CAC
 import { Config, Route, Finding, ComparisonResult } from './types';
 import { watchDirectory, installCleanExit } from './watch';
 import { reverseCompareRoutes, scoreSpecCoverage } from './comparator';
-import { uploadScan, printUpgradeTrigger, setCloudToken, CloudScanPayload } from './cloud';
+import { uploadScan, printUpgradeTrigger, setCloudToken, getCloudToken, CloudScanPayload } from './cloud';
+import { getStoredToken, saveToken, printCloudCTA } from './cta';
+import { createShareReport, printShareResult, SharePayload } from './share';
+import { runGitHubActionsIntegration } from './github-annotations';
 import { generateABOM, signABOM, formatABOMSummary, diffABOMs, ABOMManifest } from './abom';
 
 const program = new Command();
@@ -50,7 +53,8 @@ program
   .option('--abom', 'v1.2.0+ — Generate API Bill of Materials (ABOM) manifest')
   .option('--abom-sign <key>', 'v1.2.0+ — Sign the ABOM with an ed25519 private key file')
   .option('--abom-output <path>', 'v1.2.0+ — Output path for ABOM manifest (default: ./abom.json)')
-  .option('--abom-diff <paths>', 'v1.4.0+ — Diff two ABOM files (comma-separated: old.json,new.json)');
+  .option('--abom-diff <paths>', 'v1.4.0+ — Diff two ABOM files (comma-separated: old.json,new.json)')
+  .option('--share', 'v1.5.0+ — Create a shareable read-only report link (expires in 7 days)');
 
 /**
  * Auto-detects the web framework of a project by inspecting dependency
@@ -495,6 +499,27 @@ async function main(): Promise<void> {
       logger.warn(
         'No spec file provided — skipping delta comparison. Use --spec to enable.',
       );
+      // v1.5.0: Print the CTA block before exiting so users see the dashboard link
+      // even when they run without --spec.
+      // (We're in the else-branch where format is not json/markdown, so CTA is safe.)
+      if (options.cloud !== true) {
+        printCloudCTA(getStoredToken());
+      }
+      // v1.5.0: --share works even without --spec (findings will be empty,
+      // but the share link still shows the route inventory + framework).
+      if (options.share === true) {
+        const sharePayload: SharePayload = {
+          framework,
+          totalRoutes: scannedRoutes.filter(r => r.method !== 'USE').length,
+          undocumented: 0,
+          critical: 0,
+          high: 0,
+          findings: [],
+          expiresIn: '7d',
+        };
+        const shareResult = await createShareReport(sharePayload);
+        printShareResult(shareResult);
+      }
       process.exit(0);
     }
   }
@@ -910,6 +935,14 @@ async function main(): Promise<void> {
 
   const initialExitCode = await runComparisonAndFormat(scannedRoutes, framework, false);
 
+  // v1.5.0: GitHub Actions integration — emit ::error/::warning annotations
+  // and append a markdown summary to $GITHUB_STEP_SUMMARY.
+  // Only runs when GITHUB_ACTIONS === 'true'.
+  const scanResultForGA = result as ComparisonResult | undefined;
+  if (scanResultForGA?.findings) {
+    runGitHubActionsIntegration(scanResultForGA.findings);
+  }
+
   // v0.7.0: --watch mode
   if (options.watch) {
     // In watch mode we NEVER exit non-zero on findings — that would kill the
@@ -1049,15 +1082,51 @@ async function main(): Promise<void> {
       })),
     };
 
+    // v1.5.0: Save the cloud token to ~/.shadowaudit/token so future
+    // non-cloud scans can show the correct dashboard URL in the CTA.
+    const cloudToken = getCloudToken();
+    if (cloudToken) {
+      saveToken(cloudToken);
+    }
+
     logger.info('Uploading scan results to shadowaudit.dev...');
     const uploadResult = await uploadScan(payload);
     if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
       printUpgradeTrigger(uploadResult);
     }
   } else {
-    // Even without --cloud, print the upgrade trigger (the monetization hook)
+    // v1.5.0: Even without --cloud, print the CTA block with the dashboard URL
+    // and badge markdown so users know where to view their results.
     if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
       printUpgradeTrigger();
+      printCloudCTA(getStoredToken());
+    }
+  }
+
+  // v1.5.0: --share — create a shareable read-only report link
+  if (options.share === true) {
+    const scanResult = result as ComparisonResult | undefined;
+    const findings = scanResult?.findings ?? [];
+    const sharePayload: SharePayload = {
+      framework,
+      totalRoutes: scannedRoutes.filter(r => r.method !== 'USE').length,
+      undocumented: findings.length,
+      critical: findings.filter(f => f.severity === 'CRITICAL').length,
+      high: findings.filter(f => f.severity === 'HIGH').length,
+      findings: findings.map(f => ({
+        severity: f.severity,
+        method: f.route.method,
+        path: f.route.path,
+        file: f.route.file,
+        line: f.route.line,
+        hasAuth: f.route.hasAuth,
+      })),
+      expiresIn: '7d',
+    };
+
+    if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
+      const shareResult = await createShareReport(sharePayload);
+      printShareResult(shareResult);
     }
   }
 

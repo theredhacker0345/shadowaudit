@@ -4,6 +4,20 @@ All notable changes to shadowaudit are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-08-11
+
+### Added
+- **Post-scan CTA block**: after every scan (without --cloud), prints a branded block with the dashboard URL and badge markdown so users know where to view results
+- **Token persistence**: `--cloud` now saves the token to `~/.shadowaudit/token` so future non-cloud scans show the correct dashboard URL
+- **`--share` flag**: creates a shareable read-only report link (expires in 7 days) by uploading results to `/api/share`
+- **GitHub Actions annotations**: when `GITHUB_ACTIONS=true`, emits `::error` annotations for CRITICAL findings and `::warning` for HIGH findings — visible in PR diffs
+- **GitHub Actions step summary**: when `GITHUB_STEP_SUMMARY` is set, appends a markdown table of critical/high findings to the run summary page
+- 69 new tests (495 total, all passing)
+
+### Changed
+- CTA block reads token from `~/.shadowaudit/token` with fallback to legacy `~/.shadowaudit-cloud-token`
+- `--share` sends `x-shadowaudit-cli: 1` header to bypass dashboard bot protection
+
 ## [1.3.0] - 2026-08-09
 
 ### Added
