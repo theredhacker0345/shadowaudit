@@ -3,8 +3,37 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>shadowaudit — Find the APIs your docs forgot.</title>
-<meta name="description" content="Static shadow API detection for 8 frameworks. Zero config. CI-native.">
+<title>Shadow API Detection — Find Undocumented API Routes in Source Code | shadowaudit</title>
+<meta name="description" content="Shadow API detection for 8 frameworks. Find undocumented API routes in source code before production. Static analysis, zero config, CI-native, MIT licensed.">
+<link rel="canonical" href="https://shadowaudit-c50bed.gitlab.io/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="shadowaudit">
+<meta property="og:title" content="Shadow API Detection — Find Undocumented API Routes in Source Code">
+<meta property="og:description" content="Static shadow API detection for 8 frameworks. Zero config. CI-native. MIT licensed.">
+<meta property="og:url" content="https://shadowaudit-c50bed.gitlab.io/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Shadow API Detection — Find Undocumented API Routes">
+<meta name="twitter:description" content="Static shadow API detection for 8 frameworks. Zero config. CI-native. MIT licensed.">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "shadowaudit",
+  "applicationCategory": "SecurityApplication",
+  "operatingSystem": "Cross-platform (Node.js)",
+  "description": "Static shadow API detection tool. Finds undocumented API routes in source code before production. Supports 8 frameworks: Express, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot.",
+  "url": "https://shadowaudit-c50bed.gitlab.io/",
+  "offers": [
+    { "@type": "Offer", "price": "0", "priceCurrency": "USD", "name": "Free (MIT)" },
+    { "@type": "Offer", "price": "19", "priceCurrency": "USD", "name": "Pro" }
+  ],
+  "publisher": {
+    "@type": "Organization",
+    "name": "shadowaudit",
+    "url": "https://shadowaudit-c50bed.gitlab.io/"
+  }
+}
+</script>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400&family=Inter:wght@300;400&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -925,7 +954,7 @@ footer {
 <section class="hero">
   <div class="hero-eyebrow" id="hero-eyebrow">static analysis · 8 frameworks · zero config</div>
   <h1 id="hero-h1">
-    <span class="word-mask"><span>Find</span></span> <span class="word-mask"><span>the</span></span> <span class="word-mask"><span>APIs</span></span><br>
+    <span class="word-mask"><span>Find</span></span> <span class="word-mask"><span>shadow</span></span> <span class="word-mask"><span>APIs</span></span><br>
     <span class="word-mask"><span>your</span></span> <span class="word-mask"><span><em>docs</em></span></span> <span class="word-mask"><span>forgot.</span></span>
   </h1>
   <p class="hero-sub" id="hero-sub">Static shadow API detection for Express, NestJS, Spring Boot, Rails, Grape, and 3 more frameworks. Zero config. CI-native. Exit codes your pipeline understands.</p>
@@ -1149,9 +1178,9 @@ footer {
   </div>
 </footer>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/lenis@1.1.14/dist/lenis.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/lenis@1.1.14/dist/lenis.min.js"></script>
 <script>
 function copyCmd(el) {
   navigator.clipboard.writeText('npm install -g shadowaudit');

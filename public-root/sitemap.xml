@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://shadowaudit-c50bed.gitlab.io/</loc>
+    <priority>1.0</priority>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url>
+    <loc>https://shadowaudit-c50bed.gitlab.io/blog/</loc>
+    <priority>0.8</priority>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url>
+    <loc>https://shadowaudit-c50bed.gitlab.io/blog/v1.2.0-abom-api-bill-of-materials.html</loc>
+    <priority>0.7</priority>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://shadowaudit-c50bed.gitlab.io/blog/v1.0.5-98-percent-false-positive-reduction.html</loc>
+    <priority>0.7</priority>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://shadowaudit-c50bed.gitlab.io/blog/v0.9.0-grape-scanner-gitlab-mastodon.html</loc>
+    <priority>0.7</priority>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://shadowaudit-c50bed.gitlab.io/blog/ghost-cms-scan.html</loc>
+    <priority>0.7</priority>
+    <changefreq>monthly</changefreq>
+  </url>
+</urlset>
