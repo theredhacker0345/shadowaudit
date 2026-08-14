@@ -497,7 +497,7 @@ async function main(): Promise<void> {
       // Don't exit — let the code flow to scan-only output
     } else {
       logger.warn(
-        'No spec file provided — skipping delta comparison. Use --spec to enable.',
+        'No spec file provided — cannot detect shadow routes. Run with --spec openapi.json to find undocumented APIs.',
       );
       // v1.5.0: Print the CTA block before exiting so users see the dashboard link
       // even when they run without --spec.
