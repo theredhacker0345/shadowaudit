@@ -40,6 +40,7 @@ const path = __importStar(require("path"));
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const package_json_1 = require("../package.json");
 const logger_1 = require("./utils/logger");
+const logo_1 = require("./utils/logo");
 const config_1 = require("./config");
 const express_1 = require("./scanners/express");
 const fastapi_1 = require("./scanners/fastapi");
@@ -401,7 +402,7 @@ async function main() {
         ? `${framework} (auto-detected)`
         : framework;
     if (showLogo) {
-        logger_1.logger.info(`shadowaudit v${package_json_1.version}`);
+        (0, logo_1.printBanner)(package_json_1.version);
     }
     logger_1.logger.info(`Directory : ${config.dir}`);
     logger_1.logger.info(`Spec file : ${config.spec ?? 'not provided'}`);

@@ -6,6 +6,7 @@ import * as path from 'path';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 import { version as PKG_VERSION } from '../package.json';
 import { logger } from './utils/logger';
+import { printBanner } from './utils/logo';
 import { loadConfig } from './config';
 import { scanExpress } from './scanners/express';
 import { scanFastAPI } from './scanners/fastapi';
@@ -381,7 +382,7 @@ async function main(): Promise<void> {
       : framework;
 
   if (showLogo) {
-    logger.info(`shadowaudit v${PKG_VERSION}`);
+    printBanner(PKG_VERSION);
   }
   logger.info(`Directory : ${config.dir}`);
   logger.info(`Spec file : ${config.spec ?? 'not provided'}`);
