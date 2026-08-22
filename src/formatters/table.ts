@@ -1,6 +1,7 @@
 import Table from 'cli-table3';
 import chalk from 'chalk';
 import { ComparisonResult, Config, Finding } from '../types';
+import { mapFindingToOwasp, computeRiskScore } from '../utils/owasp';
 
 /**
  * Truncates a string to `maxLen` characters, appending '..' if shortened.
@@ -52,6 +53,18 @@ function authCell(hasAuth: boolean): string {
   return hasAuth ? chalk.green('YES') : chalk.red('NO');
 }
 
+function owaspCell(finding: Finding): string {
+  const cat = mapFindingToOwasp(
+    finding.severity,
+    finding.reason,
+    finding.route.method,
+    finding.route.path,
+    finding.route.hasAuth,
+  );
+  if (!cat) return chalk.gray('—');
+  return chalk.magenta(`${cat.id} (${cat.shortName})`);
+}
+
 function pad(str: string, width: number): string {
   // Visible-length pad (chalk color codes are zero-width in the terminal
   // but cli-table3 measures string length, not visible length, so this
@@ -66,8 +79,8 @@ function pad(str: string, width: number): string {
  * Layout:
  *   1. Header banner
  *   2. (if no findings) green success message, return early
- *   3. Findings table (cli-table3) with severity / method / path / file / line / auth
- *   4. Summary box with stats and severity counts
+ *   3. Findings table (cli-table3) with severity / OWASP / method / path / file / line / auth
+ *   4. Summary box with stats, severity counts, and risk score
  *   5. Recommendation line (red fail / yellow review)
  */
 export function formatTable(
@@ -92,6 +105,13 @@ export function formatTable(
         '✓ No shadow API routes detected. All routes are documented in your OpenAPI spec.',
       ),
     );
+    // Even with 0 findings, show the risk score (will be 100/LOW RISK)
+    const risk = computeRiskScore(result.stats);
+    console.log(
+      chalk[risk.color].bold(
+        `Risk Score: ${risk.score}/100 — ${risk.band}`,
+      ),
+    );
     return;
   }
 
@@ -99,13 +119,14 @@ export function formatTable(
   const table = new Table({
     head: [
       'SEVERITY',
+      'OWASP',
       'METHOD',
       'PATH',
       'FILE',
       'LINE',
       'AUTH',
     ],
-    colWidths: [10, 8, 35, 35, 6, 6],
+    colWidths: [10, 16, 8, 30, 30, 6, 6],
     style: { head: ['white'] },
   });
 
@@ -113,9 +134,10 @@ export function formatTable(
   for (const finding of sorted) {
     table.push([
       severityCell(finding.severity),
+      owaspCell(finding),
       chalk.cyan(finding.route.method),
-      truncate(finding.route.path, 35),
-      truncate(finding.route.file, 35),
+      truncate(finding.route.path, 30),
+      truncate(finding.route.file, 30),
       String(finding.route.line),
       authCell(finding.route.hasAuth),
     ]);
@@ -123,8 +145,9 @@ export function formatTable(
 
   console.log(table.toString());
 
-  // SECTION 4 — Summary box
+  // SECTION 4 — Summary box (now includes risk score)
   const { stats } = result;
+  const risk = computeRiskScore(stats);
   const boxWidth = 43; // inner width of the summary box
   const line = (label: string, value: string | number): string => {
     const content = `${label}${value}`;
@@ -142,6 +165,9 @@ export function formatTable(
   console.log(line('🔴 CRITICAL          : ', stats.critical));
   console.log(line('🟡 HIGH              : ', stats.high));
   console.log(line('🔵 INFO              : ', stats.info));
+  console.log(divider);
+  console.log(line('Risk Score           : ', `${risk.score}/100`));
+  console.log(line('Risk Band            : ', risk.band));
   console.log(`└${'─'.repeat(boxWidth + 2)}┘`);
 
   // SECTION 5 — Recommendation line
@@ -157,6 +183,31 @@ export function formatTable(
         `⚠️  Review required — ${stats.high} undocumented route(s) with auth detected`,
       ),
     );
+  }
+
+  // SECTION 6 — OWASP Top 10 reference footer
+  // Show a brief OWASP category reference so users can look up the IDs.
+  // Only show categories that appear in this scan's findings.
+  const usedCategories = new Set<string>();
+  for (const f of result.findings) {
+    const cat = mapFindingToOwasp(f.severity, f.reason, f.route.method, f.route.path, f.route.hasAuth);
+    if (cat) usedCategories.add(cat.id);
+  }
+
+  if (usedCategories.size > 0) {
+    // Import the full OWASP table to look up by ID (the mapFindingToOwasp
+    // function returns the category object, but we collected only IDs above).
+    const { OWASP_API_TOP_10 } = require('../utils/owasp');
+    console.log('');
+    console.log(chalk.gray('── OWASP API Security Top 10 (2023) mappings in this scan ──'));
+    for (const id of Array.from(usedCategories).sort()) {
+      const cat = OWASP_API_TOP_10[id];
+      if (cat) {
+        console.log(chalk.magenta(`  ${cat.id}: ${cat.name} (${cat.shortName})`));
+        console.log(chalk.gray(`       ${cat.description}`));
+      }
+    }
+    console.log(chalk.gray('  Reference: https://owasp.org/API-Security/editions/2023/en/0x11-t10/'));
   }
 }
 

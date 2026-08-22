@@ -27,3 +27,27 @@ declare module 'glob' {
 
   export = glob;
 }
+
+declare module 'minimatch' {
+  export interface MinimatchOptions {
+    dot?: boolean;
+    nocase?: boolean;
+    noglobstar?: boolean;
+    [key: string]: unknown;
+  }
+
+  /**
+   * Test whether a string matches a glob pattern.
+   * Returns true if the string matches the pattern.
+   */
+  function minimatch(target: string, pattern: string, options?: MinimatchOptions): boolean;
+
+  namespace minimatch {
+    export class Minimatch {
+      constructor(pattern: string, options?: MinimatchOptions);
+      match(name: string): boolean;
+    }
+  }
+
+  export = minimatch;
+}

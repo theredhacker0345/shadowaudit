@@ -121,6 +121,18 @@ function printCloudCTA(token) {
     const cyan = chalk_1.default.cyan;
     const yellow = chalk_1.default.yellow;
     const line = gray('─'.repeat(57));
+    if (token === 'YOUR_TOKEN') {
+        // No token stored — show setup instructions instead of a broken URL
+        console.log('\n' + line);
+        console.log(gray('  shadowaudit cloud dashboard'));
+        console.log(gray('  View findings, download ABOM PDF, track history.'));
+        console.log('');
+        console.log(gray('  1. Visit') + ' ' + cyan('https://shadowaudit-dashboard.vercel.app') + ' ' + gray('to create an account'));
+        console.log(gray('  2. After subscribing, run:') + ' ' + yellow('shadowaudit --cloud-login <your-token>'));
+        console.log(gray('  3. Then run with') + ' ' + yellow('--cloud') + ' ' + gray('to sync scans to your dashboard'));
+        console.log(line + '\n');
+        return;
+    }
     console.log('\n' + line);
     console.log(gray('  shadowaudit cloud dashboard'));
     console.log(gray('  View findings, download ABOM PDF, track history:'));

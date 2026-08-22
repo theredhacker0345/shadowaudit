@@ -5,8 +5,8 @@ import { ComparisonResult, Config } from '../types';
  * Layout:
  *   1. Header banner
  *   2. (if no findings) green success message, return early
- *   3. Findings table (cli-table3) with severity / method / path / file / line / auth
- *   4. Summary box with stats and severity counts
+ *   3. Findings table (cli-table3) with severity / OWASP / method / path / file / line / auth
+ *   4. Summary box with stats, severity counts, and risk score
  *   5. Recommendation line (red fail / yellow review)
  */
 export declare function formatTable(result: ComparisonResult, _config: Config): void;

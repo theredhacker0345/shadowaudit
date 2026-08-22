@@ -503,7 +503,7 @@ async function main() {
             // Don't exit — let the code flow to scan-only output
         }
         else {
-            logger_1.logger.warn('No spec file provided — skipping delta comparison. Use --spec to enable.');
+            logger_1.logger.warn('No spec file provided — cannot detect shadow routes. Run with --spec openapi.json to find undocumented APIs.');
             // v1.5.0: Print the CTA block before exiting so users see the dashboard link
             // even when they run without --spec.
             // (We're in the else-branch where format is not json/markdown, so CTA is safe.)
@@ -804,6 +804,37 @@ async function main() {
             specBasePath: prefixes.basePath,
             specServerPrefix: prefixes.serverPrefix,
         });
+        // v1.6.0: Apply .shadowauditignore — exclude routes matching patterns
+        // from the .shadowauditignore file in the scan directory.
+        // This filters BOTH the findings array AND the scannedRoutes (so the
+        // "total routes scanned" count stays accurate).
+        try {
+            const { loadIgnoreFile, filterIgnoredRoutes } = require('./utils/ignore-file');
+            const ignore = loadIgnoreFile(config.dir || '.');
+            if (ignore.fileCount > 0) {
+                const beforeFindings = result.findings.length;
+                const beforeRoutes = result.scannedRoutes.length;
+                result.findings = filterIgnoredRoutes(ignore, result.findings);
+                result.scannedRoutes = filterIgnoredRoutes(ignore, result.scannedRoutes);
+                result.undocumentedRoutes = filterIgnoredRoutes(ignore, result.undocumentedRoutes);
+                // Recalculate stats
+                result.stats.total = result.scannedRoutes.length;
+                result.stats.undocumented = result.undocumentedRoutes.length;
+                result.stats.documented = result.stats.total - result.stats.undocumented;
+                result.stats.critical = result.findings.filter(f => f.severity === 'CRITICAL').length;
+                result.stats.high = result.findings.filter(f => f.severity === 'HIGH').length;
+                result.stats.info = result.findings.filter(f => f.severity === 'INFO').length;
+                const skipped = beforeFindings - result.findings.length;
+                const skippedRoutes = beforeRoutes - result.scannedRoutes.length;
+                if (skipped > 0 || skippedRoutes > 0) {
+                    logger_1.logger.info(`.shadowauditignore: excluded ${skipped} finding(s) and ${skippedRoutes} route(s) matching ${ignore.fileCount} pattern(s)`);
+                }
+            }
+        }
+        catch (ignoreErr) {
+            // Non-fatal — if ignore file loading fails, continue without filtering
+            console.warn('Warning: .shadowauditignore parsing failed —', ignoreErr.message);
+        }
         // v1.0.4: Apply --allowlist — downgrade CRITICAL → INFO for public routes
         if (allowlistPatterns.length > 0 && result.findings.length > 0) {
             let downgraded = 0;
