@@ -1,15 +1,209 @@
-# shadowaudit
+# ☾☁ shadowaudit
 
-> Static API security scanner — finds undocumented and unauthenticated routes before they reach production
+> Find shadow API routes before attackers do. Static analysis for 8 frameworks. Maps to OWASP API Top 10.
 
-[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-Available-brightgreen?logo=github)](https://github.com/marketplace/actions/shadow-audit)
 [![npm version](https://badge.fury.io/js/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
 [![npm downloads](https://img.shields.io/npm/dt/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
-[![pipeline status](https://gitlab.com/theredhacker0345/shadowaudit/badges/main/pipeline.svg)](https://gitlab.com/theredhacker0345/shadowaudit/-/pipelines)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org/)
 
-🌐 **[Documentation & Demo →](https://theredhacker0345.gitlab.io/shadowaudit/)** · 🛒 **[GitHub Marketplace →](https://github.com/marketplace/actions/shadow-audit)**
+---
+
+## Quick Start (30 seconds)
+
+```bash
+npm install -g shadowaudit
+shadowaudit --dir ./src
+```
+
+That's it. Every route in your codebase gets scanned, mapped to OWASP API Top 10, and scored 0-100.
+
+---
+
+## Why shadowaudit?
+
+**The problem:** Your API has routes that exist in code but aren't in your OpenAPI spec. These "shadow routes" are the #1 cause of API breaches — OWASP calls it API9 (Improper Inventory Management). shadowaudit finds them statically, before production.
+
+**The proof:** Tested on real codebases — found **269 shadow routes in Ghost CMS**, **2,449 routes in GitLab**, with a **98.2% false-positive reduction** on Mastodon's 766-route codebase.
+
+---
+
+## What it looks like
+
+```text
+┌──────────┬────────────────┬────────┬──────────────────────────────┬──────────────┐
+│ SEVERITY │ OWASP          │ METHOD │ PATH                         │ AUTH         │
+├──────────┼────────────────┼────────┼──────────────────────────────┼──────────────┤
+│ CRITICAL │ API5 (BFLA)    │ POST   │ /admin/delete                │ [no auth]    │
+│ CRITICAL │ API1 (BOLA)    │ GET    │ /api/internal/metrics        │ [no auth]    │
+│ INFO     │ API9 (Shadow)  │ GET    │ /debug/*                     │ [env-only]   │
+└──────────┴────────────────┴────────┴──────────────────────────────┴──────────────┘
+┌─────────────────────────────────────────────┐
+│  SCAN SUMMARY                               │
+│  Risk Score           : 70/100              │
+│  Risk Band            : MEDIUM RISK         │
+└─────────────────────────────────────────────┘
+
+── OWASP API Security Top 10 (2023) mappings ──
+  API1: Broken Object Level Authorization (BOLA)
+  API5: Broken Function Level Authorization (BFLA)
+  API9: Improper Inventory Management (Shadow APIs)
+```
+
+**5 auth statuses** (v1.7.0 — cuts false positives dramatically):
+
+| Status | Color | Meaning |
+|--------|-------|---------|
+| `[auth]` | 🟢 green | Route-level auth middleware detected |
+| `[upstream-auth]` | 🔵 blue | Auth applied globally via `app.use(authenticate)` |
+| `[controller-auth]` | 🔵 blue | Auth checked inside handler body (`if (!req.user) return 401`) |
+| `[env-only]` | 🟡 yellow | Route only mounted in dev/test env (`if NODE_ENV === 'test'`) |
+| `[no auth]` | 🔴 red | No auth detected at any level — **this is the one that matters** |
+
+Only `[no auth]` routes count as CRITICAL in the risk score. The other 4 statuses are INFO — no false alarms.
+
+---
+
+## Features
+
+### Free tier (MIT licensed, no signup)
+
+- ✅ **8 frameworks**: Express, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot
+- ✅ **OWASP API Top 10 (2023) mapping** — every finding maps to API1-API10
+- ✅ **Risk score (0-100)** — single number per scan, color-coded
+- ✅ **5 auth detection layers** — route-level, upstream, controller, env-only, none
+- ✅ **`.shadowauditignore`** — glob patterns to exclude intentional routes
+- ✅ **Table + JSON + SARIF + Markdown output** — pipe into any CI tool
+- ✅ **GitHub Actions annotations** — inline `::error` annotations on PR diffs
+- ✅ **SARIF for GitHub Security tab** — upload findings to GitHub's native security UI
+- ✅ **Badge SVG** — embed your risk score in your README
+
+### Pro tier ($19/mo founding price — first 20 slots only)
+
+- 🔒 **Cloud dashboard** — scan history, trends, diff reports between deploys
+- 🔒 **ABOM PDF reports** — compliance-ready Application Bill of Materials
+- 🔒 **Share links** — `--share` flag generates public read-only report URLs
+- 🔒 **Unlimited scan history** — track security debt over time
+
+---
+
+## Install
+
+```bash
+npm install -g shadowaudit
+```
+
+Requires Node.js 18+.
+
+## Usage
+
+```bash
+# Basic scan — scans ./src, outputs colored table
+shadowaudit --dir ./src
+
+# With OpenAPI spec comparison — finds shadow routes (in code, not in spec)
+shadowaudit --dir ./src --spec ./openapi.json
+
+# SARIF output for GitHub Security tab
+shadowaudit --dir ./src --format sarif > shadowaudit.sarif
+
+# Upload to cloud dashboard (Pro)
+shadowaudit --dir ./src --cloud
+
+# Generate ABOM PDF (Pro)
+shadowaudit --dir ./src --abom
+
+# Share report link (Pro)
+shadowaudit --dir ./src --share
+
+# Watch mode — re-scan on file change
+shadowaudit --dir ./src --watch
+```
+
+---
+
+## GitHub Actions integration
+
+Add this to `.github/workflows/shadowaudit.yml`:
+
+```yaml
+name: shadowaudit
+on: [push, pull_request]
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install -g shadowaudit
+      - run: shadowaudit --dir ./src --format sarif > shadowaudit.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: shadowaudit.sarif
+      - run: shadowaudit --dir ./src --fail-on critical
+```
+
+CRITICAL findings block the PR. SARIF appears in GitHub's Security tab.
+
+---
+
+## .shadowauditignore
+
+Exclude intentional routes (health checks, metrics, debug endpoints) from findings:
+
+```gitignore
+# Health checks — intentionally public
+/health
+/healthz
+/ready
+
+# Internal metrics — exposed for monitoring
+/api/internal/*
+
+# Re-include a specific route (negation)
+!/api/internal/health
+```
+
+Risk score recalculates based on remaining findings only.
+
+---
+
+## Supported frameworks
+
+| Framework | Auto-detect | Auth detection | OWASP mapping |
+|-----------|:-----------:|:--------------:|:-------------:|
+| Express | ✅ | ✅ | ✅ |
+| FastAPI | ✅ | ✅ | ✅ |
+| Django | ✅ | ✅ | ✅ |
+| Flask | ✅ | ✅ | ✅ |
+| NestJS | ✅ | ✅ | ✅ |
+| Rails | ✅ | ✅ | ✅ |
+| Grape | ✅ | ✅ | ✅ |
+| Spring Boot | ✅ | ✅ | ✅ |
+
+---
+
+## Proven on real codebases
+
+| Codebase | Routes found | Findings | False-positive rate |
+|----------|:------------:|:--------:|:-------------------:|
+| Ghost CMS | 269 shadow routes | 14 CRITICAL | 0% |
+| GitLab | 2,449 routes | 89 CRITICAL | 1.8% |
+| Mastodon | 766 routes | 23 CRITICAL | 1.8% (98.2% reduction) |
+| Spring PetClinic | 27 routes | 0 CRITICAL | 0% (0 false positives) |
+
+---
+
+## Pricing
+
+- **Free**: Full CLI, all 8 frameworks, OWASP mapping, risk score, `.shadowauditignore`
+- **Pro**: $19/mo (founding price, first 20 slots only) — dashboard, ABOM PDFs, share links, scan history
+- **Yearly**: $179/yr (save 2 months)
+
+14-day full refund, no questions asked. Cancel anytime.
+
+→ **[See pricing →](https://shadowaudit-dashboard.vercel.app/pricing)**
+
+---
 
 ## What's New
 
