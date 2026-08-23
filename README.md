@@ -13,6 +13,47 @@
 
 ## What's New
 
+### v1.6.0 — OWASP mapping, Risk Score, .shadowauditignore
+
+- **OWASP API Security Top 10 (2023) mapping** — every finding now shows its
+  OWASP category inline (API1: BOLA, API5: BFLA, API9: Shadow APIs, etc.).
+  Drop straight into security reports without manual lookup.
+- **Risk Score (0-100)** — every scan ends with a single risk score in the
+  summary box. Formula: `100 − (critical×15) − (high×7) − (info×1)`, capped at 0.
+  Bands: CRITICAL (0-30), HIGH (31-60), MEDIUM (61-80), LOW (81-100).
+  Color-coded — instantly see if your API surface is improving or degrading.
+- **`.shadowauditignore` support** — like `.gitignore` but for routes. Place
+  in your scan directory to exclude intentional routes (health checks,
+  metrics, debug endpoints) from findings. Supports glob patterns + `!`
+  negation. Risk score is recalculated after filtering.
+
+```text
+┌──────────┬────────────────┬────────┬──────────────────────────────┬──────┬──────┐
+│ SEVERITY │ OWASP          │ METHOD │ PATH                         │ AUTH │
+├──────────┼────────────────┼────────┼──────────────────────────────┼──────┼──────┤
+│ CRITICAL │ API5 (BFLA)    │ POST   │ /admin/delete                │ NO   │
+│ CRITICAL │ API1 (BOLA)    │ GET    │ /api/internal/metrics        │ NO   │
+└──────────┴────────────────┴────────┴──────────────────────────────┴──────┴──────┘
+┌─────────────────────────────────────────────┐
+│  SCAN SUMMARY                               │
+│  Risk Score           : 70/100              │
+│  Risk Band            : MEDIUM RISK         │
+└─────────────────────────────────────────────┘
+
+── OWASP API Security Top 10 (2023) mappings in this scan ──
+  API1: Broken Object Level Authorization (BOLA)
+  API5: Broken Function Level Authorization (BFLA)
+```
+
+### v1.5.0 — Post-scan CTA + --share + GitHub Actions annotations
+
+- **Post-scan CTA block**: after every scan (without --cloud), prints a branded block with the dashboard URL and badge markdown so users know where to view results
+- **Token persistence**: `--cloud` now saves the token to `~/.shadowaudit/token` so future non-cloud scans show the correct dashboard URL
+- **`--share` flag**: creates a shareable read-only report link (expires in 7 days) by uploading results to `/api/share`
+- **GitHub Actions annotations**: when `GITHUB_ACTIONS=true`, emits `::error` annotations for CRITICAL findings and `::warning` for HIGH findings — visible in PR diffs
+- **GitHub Actions step summary**: when `GITHUB_STEP_SUMMARY` is set, appends a markdown table of critical/high findings to the run summary page
+- 69 new tests (495 total, all passing)
+
 ### v1.3.0 — Framework validation & auth.optional fix
 
 - **Framework validation** — `--framework spring` now works as alias for `springboot`. Invalid framework names exit with code 2.

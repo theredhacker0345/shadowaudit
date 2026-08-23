@@ -158,13 +158,10 @@ function formatTable(result, _config) {
             usedCategories.add(cat.id);
     }
     if (usedCategories.size > 0) {
-        // Import the full OWASP table to look up by ID (the mapFindingToOwasp
-        // function returns the category object, but we collected only IDs above).
-        const { OWASP_API_TOP_10 } = require('../utils/owasp');
         console.log('');
         console.log(chalk_1.default.gray('── OWASP API Security Top 10 (2023) mappings in this scan ──'));
         for (const id of Array.from(usedCategories).sort()) {
-            const cat = OWASP_API_TOP_10[id];
+            const cat = owasp_1.OWASP_API_TOP_10[id];
             if (cat) {
                 console.log(chalk_1.default.magenta(`  ${cat.id}: ${cat.name} (${cat.shortName})`));
                 console.log(chalk_1.default.gray(`       ${cat.description}`));

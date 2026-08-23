@@ -1,7 +1,7 @@
 import Table from 'cli-table3';
 import chalk from 'chalk';
 import { ComparisonResult, Config, Finding } from '../types';
-import { mapFindingToOwasp, computeRiskScore } from '../utils/owasp';
+import { mapFindingToOwasp, computeRiskScore, OWASP_API_TOP_10 } from '../utils/owasp';
 
 /**
  * Truncates a string to `maxLen` characters, appending '..' if shortened.
@@ -195,9 +195,6 @@ export function formatTable(
   }
 
   if (usedCategories.size > 0) {
-    // Import the full OWASP table to look up by ID (the mapFindingToOwasp
-    // function returns the category object, but we collected only IDs above).
-    const { OWASP_API_TOP_10 } = require('../utils/owasp');
     console.log('');
     console.log(chalk.gray('── OWASP API Security Top 10 (2023) mappings in this scan ──'));
     for (const id of Array.from(usedCategories).sort()) {

@@ -4,6 +4,60 @@ All notable changes to shadowaudit are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-08-23
+
+### Added
+- **OWASP API Security Top 10 (2023) mapping** — every finding now maps to its
+  OWASP category (API1-API10) with full names + short names:
+  - `API1: Broken Object Level Authorization (BOLA)` — CRITICAL/HIGH + no auth + GET
+  - `API5: Broken Function Level Authorization (BFLA)` — CRITICAL + no auth + destructive methods (POST/PUT/PATCH/DELETE)
+  - `API9: Improper Inventory Management (Shadow APIs)` — undocumented routes (HIGH/INFO)
+  - Plus all 7 other OWASP categories for completeness
+- **Risk Score (0-100)** — every scan now outputs a single risk score in the summary box:
+  - Formula: `100 − (critical×15) − (high×7) − (info×1)`, capped at 0
+  - Bands: `0-30 CRITICAL RISK` (red), `31-60 HIGH RISK` (yellow), `61-80 MEDIUM RISK` (blue), `81-100 LOW RISK` (green)
+  - Color-coded with chalk — instantly see whether your API surface is getting better or worse
+- **`.shadowauditignore` file support** — like `.gitignore` but for routes:
+  - Place a `.shadowauditignore` file in your scan directory
+  - Each line is a glob pattern matching route paths (not file paths)
+  - Supports `#` comments, blank lines, and `!` negation (re-include)
+  - Patterns use `minimatch` syntax (same as `.gitignore`)
+  - Filtered routes are removed from findings + the total routes count
+  - Risk score is recalculated based on remaining findings
+  - Logs: `.shadowauditignore: excluded N finding(s) and M route(s) matching K pattern(s)`
+- New `OWASP` column in the table formatter showing the mapped category per finding
+- Footer reference section listing each OWASP category used in the scan, with descriptions
+
+### Changed
+- Table formatter now has 7 columns (was 6) — added `OWASP` between SEVERITY and METHOD
+- Scan summary box now includes `Risk Score` and `Risk Band` rows
+- `cli-table3` column widths adjusted to fit the new OWASP column
+
+### Example output (v1.6.0)
+
+```text
+┌──────────┬────────────────┬────────┬──────────────────────────────┬──────┬──────┐
+│ SEVERITY │ OWASP          │ METHOD │ PATH                         │ AUTH │
+├──────────┼────────────────┼────────┼──────────────────────────────┼──────┼──────┤
+│ CRITICAL │ API5 (BFLA)    │ POST   │ /admin/delete                │ NO   │
+│ CRITICAL │ API1 (BOLA)    │ GET    │ /api/internal/metrics        │ NO   │
+└──────────┴────────────────┴────────┴──────────────────────────────┴──────┴──────┘
+┌─────────────────────────────────────────────┐
+│  SCAN SUMMARY                               │
+│  Total routes scanned : 5                   │
+│  Documented           : 1                   │
+│  Undocumented         : 4                   │
+│  🔴 CRITICAL          : 4                   │
+│  Risk Score           : 40/100              │
+│  Risk Band            : HIGH RISK           │
+└─────────────────────────────────────────────┘
+
+── OWASP API Security Top 10 (2023) mappings in this scan ──
+  API1: Broken Object Level Authorization (BOLA)
+  API5: Broken Function Level Authorization (BFLA)
+  Reference: https://owasp.org/API-Security/editions/2023/en/0x11-t10/
+```
+
 ## [1.5.0] - 2026-08-11
 
 ### Added
