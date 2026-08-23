@@ -444,7 +444,13 @@ async function main(): Promise<void> {
     `Found ${scannedRoutes.length} ${frameworkLabel} routes in ${config.dir} (concurrency: ${concurrency})`,
   );
   scannedRoutes.forEach((r) => {
-    const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
+    // v1.7.0: Show the same 5-status auth label as the table formatter.
+    let authTag: string;
+    if (r.hasAuth) authTag = ' [auth]';
+    else if (r.upstreamAuth) authTag = ' [upstream-auth]';
+    else if (r.controllerAuth) authTag = ' [controller-auth]';
+    else if (r.envOnly) authTag = ' [env-only]';
+    else authTag = ' [no auth]';
     logger.info(
       `  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`,
     );
@@ -669,7 +675,13 @@ async function main(): Promise<void> {
       logger.info('════════════════════════════════════════════════');
       logger.info('');
       scannedRoutes.filter(r => r.method !== 'USE').forEach(r => {
-        const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
+        // v1.7.0: Show the same 5-status auth label as the table formatter.
+        let authTag: string;
+        if (r.hasAuth) authTag = ' [auth]';
+        else if (r.upstreamAuth) authTag = ' [upstream-auth]';
+        else if (r.controllerAuth) authTag = ' [controller-auth]';
+        else if (r.envOnly) authTag = ' [env-only]';
+        else authTag = ' [no auth]';
         logger.info(`  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`);
       });
       logger.info('');

@@ -3,7 +3,14 @@ export interface Route {
   path: string;          // /api/users/:id
   file: string;          // relative file path
   line: number;          // line number in file
-  hasAuth: boolean;      // whether auth middleware detected
+  hasAuth: boolean;      // whether auth middleware detected at route level
+  // v1.7.0: Additional auth context layers (best-effort, all optional).
+  // These reduce false positives by detecting auth enforced via patterns
+  // the basic hasAuth check misses. When any of these are true, the route
+  // is NOT counted as a CRITICAL/HIGH finding in the risk score.
+  envOnly?: boolean;        // route only mounted in dev/test env (if-block env check)
+  controllerAuth?: boolean;  // auth checked inside the handler function body
+  upstreamAuth?: boolean;    // auth applied globally via app.use() before this router
 }
 
 export interface Finding {

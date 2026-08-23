@@ -27,6 +27,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Route, Finding } from './types';
 import { logger } from './utils/logger';
+import { isRouteProtected } from './utils/auth-context';
 
 export interface ABOMRoute {
   id: string;
@@ -35,6 +36,10 @@ export interface ABOMRoute {
   file: string;
   line: number;
   hasAuth: boolean;
+  // v1.7.0: advanced auth context fields (mirror Route interface)
+  envOnly?: boolean;
+  controllerAuth?: boolean;
+  upstreamAuth?: boolean;
   documented: boolean;
   riskScore: number;
   riskFactors: string[];
@@ -103,12 +108,17 @@ export function calculateRiskScore(route: Route, documented: boolean): {
   let score = 0;
   const factors: string[] = [];
 
+  // v1.7.0: use isRouteProtected() instead of route.hasAuth so that
+  // env-only / controller-auth / upstream-auth routes are NOT penalized
+  // with the +25 no-auth and +10 undocumented-and-unauthenticated factors.
+  const protected_ = isRouteProtected(route);
+
   if (!documented) {
     score += 30;
     factors.push('undocumented');
   }
 
-  if (!route.hasAuth) {
+  if (!protected_) {
     score += 25;
     factors.push('no-auth');
   }
@@ -134,7 +144,7 @@ export function calculateRiskScore(route: Route, documented: boolean): {
     factors.push('destructive-method');
   }
 
-  if (!documented && !route.hasAuth) {
+  if (!documented && !protected_) {
     score += 10;
     factors.push('undocumented-and-unauthenticated');
   }
@@ -187,6 +197,10 @@ export function generateABOM(
         file: route.file,
         line: route.line,
         hasAuth: route.hasAuth,
+        // v1.7.0: include advanced auth context fields
+        envOnly: route.envOnly,
+        controllerAuth: route.controllerAuth,
+        upstreamAuth: route.upstreamAuth,
         documented,
         riskScore: score,
         riskFactors: factors,
@@ -227,8 +241,8 @@ export function generateABOM(
     totalRoutes: abomRoutes.length,
     documentedRoutes: abomRoutes.filter((r) => r.documented).length,
     undocumentedRoutes: abomRoutes.filter((r) => !r.documented).length,
-    routesWithAuth: abomRoutes.filter((r) => r.hasAuth).length,
-    routesWithoutAuth: abomRoutes.filter((r) => !r.hasAuth).length,
+    routesWithAuth: abomRoutes.filter((r) => isRouteProtected(r)).length,
+    routesWithoutAuth: abomRoutes.filter((r) => !isRouteProtected(r)).length,
     criticalFindings: filteredFindings.filter((f) => f.severity === 'CRITICAL').length,
     highFindings: filteredFindings.filter((f) => f.severity === 'HIGH').length,
     infoFindings: filteredFindings.filter((f) => f.severity === 'INFO').length,

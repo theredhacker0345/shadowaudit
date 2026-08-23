@@ -13,6 +13,27 @@
 
 ## What's New
 
+### v1.7.0 — False-positive reduction: 3 new auth detection patterns
+
+Cuts false positives by detecting 3 auth enforcement patterns the basic
+`hasAuth` check missed. Routes matching these patterns are downgraded from
+CRITICAL → INFO and no longer inflate the risk score.
+
+- **`[env-only]`** — routes mounted inside `if (NODE_ENV === 'test')` blocks.
+  Detected via AST parent-chain walk (JS/TS) + indentation analysis (Python).
+- **`[controller-auth]`** — auth checked inside the handler body
+  (`if (!req.user) return res.status(401)`, `Depends(get_current_user)`, etc.)
+- **`[upstream-auth]`** — auth middleware applied globally via `app.use(authenticate)`
+  before the router is mounted in the same file.
+
+Auth column now shows 5 statuses (was 2):
+`[auth]` green · `[upstream-auth]` blue · `[controller-auth]` blue · `[env-only]` yellow · `[no auth]` red
+
+Only `[no auth]` routes count as CRITICAL in the risk score — the other 3
+statuses are INFO, dramatically reducing false-positive risk scores.
+
+20 new tests (515 total, all passing).
+
 ### v1.6.0 — OWASP mapping, Risk Score, .shadowauditignore
 
 - **OWASP API Security Top 10 (2023) mapping** — every finding now shows its

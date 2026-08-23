@@ -19,6 +19,12 @@ function findingToJson(finding: Finding) {
     file: finding.route.file,
     line: finding.route.line,
     hasAuth: finding.route.hasAuth,
+    // v1.7.0: expose the advanced auth context fields so downstream tooling
+    // (CI dashboards, log aggregators) can distinguish [env-only] /
+    // [controller-auth] / [upstream-auth] from true [no auth] findings.
+    envOnly: finding.route.envOnly ?? false,
+    controllerAuth: finding.route.controllerAuth ?? false,
+    upstreamAuth: finding.route.upstreamAuth ?? false,
     reason: finding.reason,
   };
 }

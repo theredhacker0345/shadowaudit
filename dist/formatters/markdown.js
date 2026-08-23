@@ -50,22 +50,32 @@ function formatMarkdown(result, exitCode = 0) {
             severityParts.push(`${stats.critical} CRITICAL`);
         if (stats.high > 0)
             severityParts.push(`${stats.high} HIGH`);
+        if (stats.info > 0)
+            severityParts.push(`${stats.info} INFO`);
         const severityStr = severityParts.join(', ');
         lines.push(`**${stats.undocumented} undocumented route${stats.undocumented === 1 ? '' : 's'} found** (${severityStr})`);
         lines.push('');
         // Table
         lines.push('| Severity | Method | Path | File | Auth |');
         lines.push('|----------|--------|------|------|------|');
-        // Sort findings: CRITICAL first, then HIGH, then by path
+        // Sort findings: CRITICAL first, then HIGH, then INFO, then by path
+        const SEV_RANK = { CRITICAL: 0, HIGH: 1, INFO: 2 };
         const sorted = [...findings].sort((a, b) => {
-            if (a.severity !== b.severity) {
-                return a.severity === 'CRITICAL' ? -1 : 1;
-            }
+            const rankDiff = (SEV_RANK[a.severity] ?? 3) - (SEV_RANK[b.severity] ?? 3);
+            if (rankDiff !== 0)
+                return rankDiff;
             return a.route.path.localeCompare(b.route.path);
         });
         for (const f of sorted) {
-            const severityIcon = f.severity === 'CRITICAL' ? '🔴 CRITICAL' : '🟡 HIGH';
-            const authIcon = f.route.hasAuth ? '✅ Yes' : '❌ No';
+            // v1.7.0: 3 severity icons + 5 auth labels
+            const severityIcon = f.severity === 'CRITICAL' ? '🔴 CRITICAL' :
+                f.severity === 'HIGH' ? '🟡 HIGH' :
+                    '🔵 INFO';
+            const authIcon = f.route.hasAuth ? '✅ [auth]' :
+                f.route.upstreamAuth ? '🔵 [upstream-auth]' :
+                    f.route.controllerAuth ? '🔵 [controller-auth]' :
+                        f.route.envOnly ? '🟡 [env-only]' :
+                            '❌ [no auth]';
             const fileLoc = `${f.route.file}:${f.route.line}`;
             // Escape pipe characters in path
             const safePath = f.route.path.replace(/\|/g, '\\|');
@@ -78,6 +88,9 @@ function formatMarkdown(result, exitCode = 0) {
         }
         else if (stats.high > 0) {
             lines.push('> ⚠️ **Review recommended** — ' + stats.high + ' undocumented route(s) with auth present.');
+        }
+        else if (stats.info > 0) {
+            lines.push('> ℹ️ **Informational** — ' + stats.info + ' route(s) with env-only / controller-auth / upstream-auth protection.');
         }
     }
     // Stats summary
@@ -92,6 +105,7 @@ function formatMarkdown(result, exitCode = 0) {
     lines.push(`| Undocumented routes | ${stats.undocumented} |`);
     lines.push(`| CRITICAL (no auth) | ${stats.critical} |`);
     lines.push(`| HIGH (has auth) | ${stats.high} |`);
+    lines.push(`| INFO (env-only / controller-auth / upstream-auth) | ${stats.info} |`);
     lines.push(`| Exit code | ${exitCode} |`);
     lines.push('');
     lines.push('</details>');

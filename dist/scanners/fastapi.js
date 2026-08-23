@@ -43,6 +43,7 @@ const glob_1 = __importDefault(require("glob"));
 const path = __importStar(require("path"));
 const logger_1 = require("../utils/logger");
 const parallel_1 = require("./utils/parallel");
+const auth_context_1 = require("../utils/auth-context");
 // glob v8 exposes a callback-style API; promisify it manually so we get a
 // clean Promise<string[]> without depending on @types/glob. (Same pattern
 // as src/scanners/express.ts.)
@@ -217,6 +218,12 @@ async function parseRoutesFromPython(code, filename, authPatterns) {
             const routePath = apiRouteMatch[3];
             const lineNum = i + 1;
             const hasAuth = detectPythonAuth(lines, lineNum, authPatterns);
+            // v1.7.0: Advanced auth context detection (best-effort).
+            const fileContent = lines.join('\n');
+            const envOnly = !hasAuth && (0, auth_context_1.isEnvOnlyRoute)(fileContent, lineNum);
+            const controllerAuth = !hasAuth && !envOnly && (0, auth_context_1.hasControllerAuth)(fileContent, lineNum);
+            const upstreamAuth = !hasAuth && !envOnly && !controllerAuth &&
+                (0, auth_context_1.hasUpstreamAuth)(fileContent, lineNum);
             // Extract methods from the methods=['GET', 'POST'] parameter
             const methods = extractMethodsFromArray(line);
             if (methods && methods.length > 0) {
@@ -229,6 +236,9 @@ async function parseRoutesFromPython(code, filename, authPatterns) {
                         file: filename,
                         line: lineNum,
                         hasAuth,
+                        envOnly,
+                        controllerAuth,
+                        upstreamAuth,
                     });
                 }
             }
@@ -240,6 +250,9 @@ async function parseRoutesFromPython(code, filename, authPatterns) {
                     file: filename,
                     line: lineNum,
                     hasAuth,
+                    envOnly,
+                    controllerAuth,
+                    upstreamAuth,
                 });
             }
             continue;
@@ -255,12 +268,21 @@ async function parseRoutesFromPython(code, filename, authPatterns) {
             continue;
         const lineNum = i + 1; // 1-indexed for the Route.line field
         const hasAuth = detectPythonAuth(lines, lineNum, authPatterns);
+        // v1.7.0: Advanced auth context detection (best-effort).
+        const fileContent2 = lines.join('\n');
+        const envOnly2 = !hasAuth && (0, auth_context_1.isEnvOnlyRoute)(fileContent2, lineNum);
+        const controllerAuth2 = !hasAuth && !envOnly2 && (0, auth_context_1.hasControllerAuth)(fileContent2, lineNum);
+        const upstreamAuth2 = !hasAuth && !envOnly2 && !controllerAuth2 &&
+            (0, auth_context_1.hasUpstreamAuth)(fileContent2, lineNum);
         routes.push({
             method,
             path: routePath,
             file: filename,
             line: lineNum,
             hasAuth,
+            envOnly: envOnly2,
+            controllerAuth: controllerAuth2,
+            upstreamAuth: upstreamAuth2,
         });
     }
     return routes;

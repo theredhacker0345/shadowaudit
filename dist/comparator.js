@@ -171,10 +171,38 @@ function compareRoutes(scannedRoutes, documentedRoutes, options = {}, hasSpec = 
             continue;
         undocumentedRoutes.push(route);
         // STEP D — Generate finding
-        const severity = route.hasAuth === true ? 'HIGH' : 'CRITICAL';
-        const reason = severity === 'CRITICAL'
-            ? 'Undocumented route with no authentication middleware detected — publicly accessible shadow API'
-            : 'Undocumented route — missing from OpenAPI spec but authentication middleware is present';
+        // v1.7.0: Routes with envOnly / controllerAuth / upstreamAuth are NOT
+        // CRITICAL — they're downgraded to INFO since auth is enforced via a
+        // pattern the basic hasAuth check missed.
+        //
+        // Severity matrix:
+        //   hasAuth === true             → HIGH   (undocumented but route-level auth)
+        //   upstreamAuth === true        → INFO   (auth applied globally upstream)
+        //   controllerAuth === true      → INFO   (auth checked inside handler)
+        //   envOnly === true             → INFO   (route only in dev/test env)
+        //   none of the above            → CRITICAL (publicly accessible shadow API)
+        let severity;
+        let reason;
+        if (route.hasAuth === true) {
+            severity = 'HIGH';
+            reason = 'Undocumented route — missing from OpenAPI spec but authentication middleware is present';
+        }
+        else if (route.envOnly === true) {
+            severity = 'INFO';
+            reason = 'Undocumented route mounted inside an environment check (dev/test only) — not exposed in production';
+        }
+        else if (route.controllerAuth === true) {
+            severity = 'INFO';
+            reason = 'Undocumented route — auth checked inside the controller/handler function body';
+        }
+        else if (route.upstreamAuth === true) {
+            severity = 'INFO';
+            reason = 'Undocumented route — auth middleware applied globally upstream via app.use()';
+        }
+        else {
+            severity = 'CRITICAL';
+            reason = 'Undocumented route with no authentication middleware detected — publicly accessible shadow API';
+        }
         findings.push({ route, severity, reason });
     }
     // STEP E — Build stats and return

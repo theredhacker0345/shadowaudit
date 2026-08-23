@@ -4,6 +4,9 @@ export interface Route {
     file: string;
     line: number;
     hasAuth: boolean;
+    envOnly?: boolean;
+    controllerAuth?: boolean;
+    upstreamAuth?: boolean;
 }
 export interface Finding {
     route: Route;

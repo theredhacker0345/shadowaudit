@@ -3,6 +3,7 @@ import * as path from 'path';
 import { Route, MountPoint } from '../types';
 import { logger } from '../utils/logger';
 import { readFilesParallel, DEFAULT_CONCURRENCY } from './utils/parallel';
+import { isEnvOnlyRoute, hasControllerAuth, hasUpstreamAuth } from '../utils/auth-context';
 
 // glob v8 exposes a callback-style API; promisify it manually so we get a
 // clean Promise<string[]> without depending on @types/glob. (Same pattern
@@ -206,6 +207,13 @@ export async function parseRoutesFromPython(
       const lineNum = i + 1;
       const hasAuth = detectPythonAuth(lines, lineNum, authPatterns);
 
+      // v1.7.0: Advanced auth context detection (best-effort).
+      const fileContent = lines.join('\n');
+      const envOnly = !hasAuth && isEnvOnlyRoute(fileContent, lineNum);
+      const controllerAuth = !hasAuth && !envOnly && hasControllerAuth(fileContent, lineNum);
+      const upstreamAuth = !hasAuth && !envOnly && !controllerAuth &&
+        hasUpstreamAuth(fileContent, lineNum);
+
       // Extract methods from the methods=['GET', 'POST'] parameter
       const methods = extractMethodsFromArray(line);
       if (methods && methods.length > 0) {
@@ -217,6 +225,9 @@ export async function parseRoutesFromPython(
             file: filename,
             line: lineNum,
             hasAuth,
+            envOnly,
+            controllerAuth,
+            upstreamAuth,
           });
         }
       } else {
@@ -227,6 +238,9 @@ export async function parseRoutesFromPython(
           file: filename,
           line: lineNum,
           hasAuth,
+          envOnly,
+          controllerAuth,
+          upstreamAuth,
         });
       }
       continue;
@@ -245,12 +259,22 @@ export async function parseRoutesFromPython(
     const lineNum = i + 1; // 1-indexed for the Route.line field
     const hasAuth = detectPythonAuth(lines, lineNum, authPatterns);
 
+    // v1.7.0: Advanced auth context detection (best-effort).
+    const fileContent2 = lines.join('\n');
+    const envOnly2 = !hasAuth && isEnvOnlyRoute(fileContent2, lineNum);
+    const controllerAuth2 = !hasAuth && !envOnly2 && hasControllerAuth(fileContent2, lineNum);
+    const upstreamAuth2 = !hasAuth && !envOnly2 && !controllerAuth2 &&
+      hasUpstreamAuth(fileContent2, lineNum);
+
     routes.push({
       method,
       path: routePath,
       file: filename,
       line: lineNum,
       hasAuth,
+      envOnly: envOnly2,
+      controllerAuth: controllerAuth2,
+      upstreamAuth: upstreamAuth2,
     });
   }
 

@@ -51,8 +51,22 @@ function severityCell(severity) {
             return severity;
     }
 }
-function authCell(hasAuth) {
-    return hasAuth ? chalk_1.default.green('YES') : chalk_1.default.red('NO');
+function authCell(route) {
+    // v1.7.0: 5 possible auth statuses, color-coded:
+    //   [auth]            green   - route-level auth middleware detected
+    //   [upstream-auth]   blue    - auth applied globally via app.use() before router
+    //   [controller-auth] blue    - auth checked inside handler body
+    //   [env-only]        yellow  - route only mounted in dev/test env
+    //   [no auth]         red     - no auth detected at any level
+    if (route.hasAuth)
+        return chalk_1.default.green('[auth]');
+    if (route.upstreamAuth)
+        return chalk_1.default.blue('[upstream-auth]');
+    if (route.controllerAuth)
+        return chalk_1.default.blue('[controller-auth]');
+    if (route.envOnly)
+        return chalk_1.default.yellow('[env-only]');
+    return chalk_1.default.red('[no auth]');
 }
 function owaspCell(finding) {
     const cat = (0, owasp_1.mapFindingToOwasp)(finding.severity, finding.reason, finding.route.method, finding.route.path, finding.route.hasAuth);
@@ -102,7 +116,7 @@ function formatTable(result, _config) {
             'LINE',
             'AUTH',
         ],
-        colWidths: [10, 16, 8, 30, 30, 6, 6],
+        colWidths: [10, 16, 8, 26, 26, 6, 16],
         style: { head: ['white'] },
     });
     const sorted = sortFindings(result.findings);
@@ -114,7 +128,7 @@ function formatTable(result, _config) {
             truncate(finding.route.path, 30),
             truncate(finding.route.file, 30),
             String(finding.route.line),
-            authCell(finding.route.hasAuth),
+            authCell(finding.route),
         ]);
     }
     console.log(table.toString());

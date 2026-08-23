@@ -29,6 +29,9 @@ export interface ABOMRoute {
     file: string;
     line: number;
     hasAuth: boolean;
+    envOnly?: boolean;
+    controllerAuth?: boolean;
+    upstreamAuth?: boolean;
     documented: boolean;
     riskScore: number;
     riskFactors: string[];

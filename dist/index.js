@@ -456,7 +456,18 @@ async function main() {
     const frameworkLabel = framework.charAt(0).toUpperCase() + framework.slice(1);
     logger_1.logger.success(`Found ${scannedRoutes.length} ${frameworkLabel} routes in ${config.dir} (concurrency: ${concurrency})`);
     scannedRoutes.forEach((r) => {
-        const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
+        // v1.7.0: Show the same 5-status auth label as the table formatter.
+        let authTag;
+        if (r.hasAuth)
+            authTag = ' [auth]';
+        else if (r.upstreamAuth)
+            authTag = ' [upstream-auth]';
+        else if (r.controllerAuth)
+            authTag = ' [controller-auth]';
+        else if (r.envOnly)
+            authTag = ' [env-only]';
+        else
+            authTag = ' [no auth]';
         logger_1.logger.info(`  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`);
     });
     // v0.7.0: --watch validation — must run BEFORE the --generate-spec block
@@ -679,7 +690,18 @@ async function main() {
             logger_1.logger.info('════════════════════════════════════════════════');
             logger_1.logger.info('');
             scannedRoutes.filter(r => r.method !== 'USE').forEach(r => {
-                const authTag = r.hasAuth ? ' [auth]' : ' [no auth]';
+                // v1.7.0: Show the same 5-status auth label as the table formatter.
+                let authTag;
+                if (r.hasAuth)
+                    authTag = ' [auth]';
+                else if (r.upstreamAuth)
+                    authTag = ' [upstream-auth]';
+                else if (r.controllerAuth)
+                    authTag = ' [controller-auth]';
+                else if (r.envOnly)
+                    authTag = ' [env-only]';
+                else
+                    authTag = ' [no auth]';
                 logger_1.logger.info(`  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`);
             });
             logger_1.logger.info('');

@@ -49,8 +49,18 @@ function severityCell(severity: Finding['severity']): string {
   }
 }
 
-function authCell(hasAuth: boolean): string {
-  return hasAuth ? chalk.green('YES') : chalk.red('NO');
+function authCell(route: import('../types').Route): string {
+  // v1.7.0: 5 possible auth statuses, color-coded:
+  //   [auth]            green   - route-level auth middleware detected
+  //   [upstream-auth]   blue    - auth applied globally via app.use() before router
+  //   [controller-auth] blue    - auth checked inside handler body
+  //   [env-only]        yellow  - route only mounted in dev/test env
+  //   [no auth]         red     - no auth detected at any level
+  if (route.hasAuth) return chalk.green('[auth]');
+  if (route.upstreamAuth) return chalk.blue('[upstream-auth]');
+  if (route.controllerAuth) return chalk.blue('[controller-auth]');
+  if (route.envOnly) return chalk.yellow('[env-only]');
+  return chalk.red('[no auth]');
 }
 
 function owaspCell(finding: Finding): string {
@@ -126,7 +136,7 @@ export function formatTable(
       'LINE',
       'AUTH',
     ],
-    colWidths: [10, 16, 8, 30, 30, 6, 6],
+    colWidths: [10, 16, 8, 26, 26, 6, 16],
     style: { head: ['white'] },
   });
 
@@ -139,7 +149,7 @@ export function formatTable(
       truncate(finding.route.path, 30),
       truncate(finding.route.file, 30),
       String(finding.route.line),
-      authCell(finding.route.hasAuth),
+      authCell(finding.route),
     ]);
   }
 

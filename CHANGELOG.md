@@ -4,6 +4,83 @@ All notable changes to shadowaudit are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] - 2026-08-23
+
+### Added — 3 new false-positive reduction patterns
+
+This release cuts the false-positive rate by detecting 3 auth enforcement
+patterns the basic `hasAuth` check missed. Routes matching these patterns
+are downgraded from CRITICAL → INFO and no longer count in the risk score.
+
+**1. Conditional router mounting detection (`[env-only]`)**
+
+Routes mounted inside an environment check (e.g. `if (NODE_ENV === 'test')`)
+are now tagged `[env-only]` in yellow — they only exist in dev/test, not
+production. Detected via AST parent-chain walk (Express/NestJS) and
+string-based indentation analysis (Python/Rails).
+
+Patterns caught:
+- `if (process.env.NODE_ENV === 'test') app.use(router)` (Express)
+- `if (settings.FASTAPI_ENV == "development"): api_router.include_router(...)` (FastAPI)
+- `if (env.ENVIRONMENT === "test") { koa.use(errors.routes()) }` (Koa/Outline)
+
+**2. Controller-level auth check detection (`[controller-auth]`)**
+
+Routes where auth is checked INSIDE the handler function body (not via
+middleware on the router) are now tagged `[controller-auth]` in blue.
+Detected via a shallow scan (max 30 lines) of the handler body for known
+auth patterns.
+
+Patterns caught:
+- `if (!req.user) return res.status(401)` (Express)
+- `if (!req.accountability) throw new ForbiddenError()` (Directus)
+- `current_user: User = Depends(get_current_user)` (FastAPI)
+- `@UseGuards(AuthGuard)` / `@Roles('admin')` (NestJS)
+- `request.user.is_authenticated` (Django)
+
+**3. Global upstream middleware detection (`[upstream-auth]`)**
+
+When `app.use(authenticate)` appears BEFORE `app.use('/path', router)` in
+the same file, all routes in that router are tagged `[upstream-auth]` in blue.
+Detected by scanning for known auth middleware names in `app.use()` calls
+that precede the router mount.
+
+Middleware names caught: `authenticate`, `requireAuth`, `verifyToken`,
+`jwtMiddleware`, `passport.authenticate`, `authMiddleware`, `checkAuth`,
+`ensureLoggedIn`, `tokenAuth`, `bearerAuth`, `authGuard`, + 3 more.
+
+### Changed — table formatter + severity assignment
+
+- **Auth column now shows 5 statuses** (was 2):
+  - `[auth]` — green — route-level auth middleware detected ✅
+  - `[upstream-auth]` — blue — auth applied globally upstream
+  - `[controller-auth]` — blue — auth checked inside controller
+  - `[env-only]` — yellow — route only mounted in dev/test env ⚠️
+  - `[no auth]` — red — no auth detected at any level 🚨
+- **Severity assignment** (src/comparator.ts):
+  - Routes with `envOnly` / `controllerAuth` / `upstreamAuth` are downgraded
+    to INFO (was CRITICAL). Only `[no auth]` routes are CRITICAL.
+- **Risk score**: only `[no auth]` routes count as CRITICAL in the formula.
+  The other 3 statuses count as INFO, dramatically reducing false-positive
+  risk scores.
+- **INFO log lines** (the `→ routes.ts:N [auth]` lines) now show all 5 statuses
+  (was only `[auth]` / `[no auth]`).
+- Table column widths adjusted to fit the new longer auth labels.
+
+### Tests
+- 20 new tests in `tests/auth-context.test.ts` (3 per pattern + 11 helper tests)
+- All 515 tests passing (was 495)
+- Existing tests unchanged — no regressions
+
+### Files
+- `src/utils/auth-context.ts` — NEW — central detection module (all 3 patterns)
+- `src/types.ts` — added `envOnly?`, `controllerAuth?`, `upstreamAuth?` to Route
+- `src/scanners/express.ts` — wired all 3 detections into route creation
+- `src/scanners/fastapi.ts` — wired all 3 detections (string-based)
+- `src/comparator.ts` — severity assignment uses new auth fields
+- `src/formatters/table.ts` — 5-status auth column + wider AUTH column
+- `src/index.ts` — INFO log lines show 5 statuses
+
 ## [1.6.0] - 2026-08-23
 
 ### Added

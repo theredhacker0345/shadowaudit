@@ -8,6 +8,7 @@ import { Route, MountPoint } from '../types';
 import { logger } from '../utils/logger';
 import { detectAuthInRoute, detectAuthFromCallArgs } from './auth';
 import { readFilesParallel, DEFAULT_CONCURRENCY } from './utils/parallel';
+import { isEnvOnlyRouteAST, hasControllerAuth, hasUpstreamAuth } from '../utils/auth-context';
 
 // @babel/traverse ships with __esModule:true and exports.default = traverse,
 // so `import traverse from '@babel/traverse'` resolves correctly under
@@ -197,12 +198,20 @@ function extractRoutes(
         const hasAuth =
           hasAuthFromAST ||
           detectAuthInRoute(fileContent, line, routePath, authPatterns);
+        // v1.7.0: Best-effort advanced auth context detection.
+        const envOnly = !hasAuth && isEnvOnlyRouteAST(p as unknown as { parentPath: any });
+        const controllerAuth = !hasAuth && !envOnly && hasControllerAuth(fileContent, line);
+        const upstreamAuth = !hasAuth && !envOnly && !controllerAuth &&
+          hasUpstreamAuth(fileContent, line);
         routes.push({
           method: methodName.toUpperCase(),
           path: routePath,
           file: filename,
           line,
           hasAuth,
+          envOnly,
+          controllerAuth,
+          upstreamAuth,
         });
         return;
       }
@@ -219,12 +228,19 @@ function extractRoutes(
             const hasAuth =
               hasAuthFromAST ||
               detectAuthInRoute(fileContent, line, routePath, authPatterns);
+            const envOnly = !hasAuth && isEnvOnlyRouteAST(p as unknown as { parentPath: any });
+            const controllerAuth = !hasAuth && !envOnly && hasControllerAuth(fileContent, line);
+            const upstreamAuth = !hasAuth && !envOnly && !controllerAuth &&
+              hasUpstreamAuth(fileContent, line);
             routes.push({
               method: methodName.toUpperCase(),
               path: routePath,
               file: filename,
               line,
               hasAuth,
+              envOnly,
+              controllerAuth,
+              upstreamAuth,
             });
           }
         }
@@ -240,12 +256,19 @@ function extractRoutes(
           const hasAuth =
             hasAuthFromAST ||
             detectAuthInRoute(fileContent, line, routePath, authPatterns);
+          const envOnly = !hasAuth && isEnvOnlyRouteAST(p as unknown as { parentPath: any });
+          const controllerAuth = !hasAuth && !envOnly && hasControllerAuth(fileContent, line);
+          const upstreamAuth = !hasAuth && !envOnly && !controllerAuth &&
+            hasUpstreamAuth(fileContent, line);
           routes.push({
             method: methodName.toUpperCase(),
             path: routePath,
             file: filename,
             line,
             hasAuth,
+            envOnly,
+            controllerAuth,
+            upstreamAuth,
           });
         }
       }
