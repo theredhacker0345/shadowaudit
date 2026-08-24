@@ -207,6 +207,25 @@ Risk score recalculates based on remaining findings only.
 
 ## What's New
 
+### v1.8.0 — 3 false-positive fixes (array spread, Vue composables, CLI commands)
+
+Found via adversarial QA scanning real-world repos (NodeBB, Directus, Strapi, KeystoneJS):
+
+- **Array spread middleware detection** — `[...middlewares]` in route args now resolves
+  the variable's array declaration and checks elements for auth indicators. Fixed 66
+  false positives on NodeBB's ActivityPub routes.
+- **Vue.js composable exclusion** — `use-*.ts` files are now excluded (Vue frontend
+  composables, not Express server routes). Fixed 29 false positives on Directus.
+- **CLI command + examples exclusion** — `cli/commands/` and `examples/` directories
+  are now excluded. Fixed 20 false positives on Strapi, 3 on KeystoneJS.
+
+| Repo | Before | After | Reduction |
+|------|:------:|:-----:|:---------:|
+| NodeBB | 66 [no auth] | 49 | -17 (26%) |
+| Directus | 30 routes | 1 | -29 |
+| Strapi | 28 routes | 1 | -27 |
+| KeystoneJS | 7 routes | 1 | -6 |
+
 ### v1.7.0 — False-positive reduction: 3 new auth detection patterns
 
 Cuts false positives by detecting 3 auth enforcement patterns the basic

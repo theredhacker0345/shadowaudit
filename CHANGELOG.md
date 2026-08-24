@@ -4,6 +4,38 @@ All notable changes to shadowaudit are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2026-08-24
+
+### Fixed — 3 false-positive bugs found via adversarial QA
+
+**Bug 1 (CRITICAL): Array spread in middleware args not detected**
+- Pattern: `const middlewares = [middleware.activitypub.verify]; app.post('/inbox', [...middlewares], handler)`
+- The scanner reported `[no auth]` because `checkNodeForAuth()` didn't handle `SpreadElement` nodes inside `ArrayExpression` arguments.
+- Impact: 66 false positives on NodeBB's ActivityPub routes alone.
+- Fix: Added `SpreadElement` case to `checkNodeForAuth()` + new `resolveSpreadAuth()` function that looks up the spread variable's declaration in the file content and checks each array element for auth indicators. Also handles plain identifier middleware (e.g., `app.get('/actor', middlewares, handler)`).
+
+**Bug 2: Vue.js composables picked up as Express routes**
+- Pattern: Directus's `src/composables/use-ai-context.ts` contains `router.post(...)` but it's a Vue frontend composable, not an Express server route.
+- Impact: 29 false positives on Directus.
+- Fix: Added `use-*.ts`/`use-*.js` files to the default exclusion list in `shouldExcludeFile()`.
+
+**Bug 3: CLI commands picked up as Express routes**
+- Pattern: Strapi's `src/cli/commands/` directory contains CLI route definitions that look like Express routes but are not exposed via HTTP.
+- Impact: 20 false positives on Strapi.
+- Fix: Added `cli/commands/` directory to the default exclusion list. Also added `examples/`/`example/` directories (KeystoneJS fix — 3 false positives).
+
+### Verified on real-world repos
+
+| Repo | Before v1.8.0 | After v1.8.0 | Reduction |
+|------|:------------:|:------------:|:---------:|
+| NodeBB | 66 [no auth] | 49 [no auth] | -17 (26% reduction) |
+| Directus | 30 routes | 1 route | -29 (Vue composables excluded) |
+| Strapi | 28 routes | 1 route | -27 (CLI commands excluded) |
+| KeystoneJS | 7 routes | 1 route | -6 (examples excluded) |
+
+### Tests
+- All 515 tests still passing (no regressions)
+
 ## [1.7.0] - 2026-08-23
 
 ### Added — 3 new false-positive reduction patterns

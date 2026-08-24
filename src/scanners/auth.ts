@@ -133,6 +133,101 @@ function isAuthIdentifierName(name: string): boolean {
 }
 
 /**
+ * v1.8.0: Resolve spread-element middleware arrays by looking up the
+ * variable declaration in the file content.
+ *
+ * When code uses:
+ *   const middlewares = [middleware.activitypub.assertS2S, middleware.activitypub.verify];
+ *   app.post('/inbox', [...middlewares, ...inboxMiddlewares], handler);
+ *
+ * The SpreadElement check in checkNodeForAuth() only checks the variable NAME
+ * (e.g., "middlewares" → no auth indicator). This function resolves the
+ * variable's array declaration and checks each element for auth indicators.
+ *
+ * @param fileContent The full file content (for variable lookup)
+ * @param routeLine   1-indexed line number of the route declaration
+ * @returns true if any spread-variable's array contains auth middleware
+ */
+export function resolveSpreadAuth(fileContent: string, routeLine: number): boolean {
+  const lines = fileContent.split('\n');
+  const routeLineText = lines[routeLine - 1] || '';
+
+  // v1.8.0: Collect spread variable names from the route line.
+  // Pattern: ...variableName
+  const spreadPattern = /\.\.\.([a-zA-Z_$][a-zA-Z0-9_$]*)/g;
+  const spreadNames: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = spreadPattern.exec(routeLineText)) !== null) {
+    spreadNames.push(match[1]);
+  }
+
+  // v1.8.0: Also collect plain identifier middleware names.
+  // When code does: app.get('/actor', middlewares, handler)
+  // "middlewares" is a plain Identifier, not a spread. We need to
+  // resolve it too. Extract all identifiers from the route line that
+  // could be middleware variables (not the path string, not the handler).
+  const identifierPattern = /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\b/g;
+  const allIdentifiers: string[] = [];
+  let idMatch: RegExpExecArray | null;
+  while ((idMatch = identifierPattern.exec(routeLineText)) !== null) {
+    const name = idMatch[1];
+    // Skip method calls (app, router, get, post, etc.) and keywords
+    if (!['app', 'router', 'server', 'api', 'get', 'post', 'put', 'delete',
+          'patch', 'all', 'use', 'route', 'tryRoute', 'helpers', 'controllers',
+          'middleware', 'require', 'exports', 'module', 'this', 'true', 'false',
+          'null', 'undefined', 'next', 'req', 'res'].includes(name)) {
+      allIdentifiers.push(name);
+    }
+  }
+
+  const allNames = [...new Set([...spreadNames, ...allIdentifiers])];
+  if (allNames.length === 0) return false;
+
+  // For each variable name, look up its declaration (const/let/var X = [...])
+  // in the lines ABOVE the route declaration (up to 50 lines back).
+  const lookBack = Math.max(0, routeLine - 51);
+  for (let i = routeLine - 2; i >= lookBack; i--) {
+    const line = lines[i] || '';
+    for (const varName of allNames) {
+      // Match: const middlewares = [  OR  let middlewares = [  OR  var middlewares = [
+      const declPattern = new RegExp(
+        `(?:const|let|var)\\s+${varName}\\s*=\\s*\\[`,
+      );
+      if (declPattern.test(line)) {
+        // Found the declaration. Now check if any element in the array
+        // looks like auth middleware.
+        // Collect the full array (may span multiple lines).
+        let arrayText = line;
+        let braceDepth = (arrayText.match(/\[/g) || []).length -
+                        (arrayText.match(/\]/g) || []).length;
+        let j = i + 1;
+        while (braceDepth > 0 && j < routeLine - 1) {
+          arrayText += '\n' + (lines[j] || '');
+          braceDepth += (lines[j]?.match(/\[/g) || []).length;
+          braceDepth -= (lines[j]?.match(/\]/g) || []).length;
+          j++;
+        }
+
+        // Check each element in the array for auth indicators.
+        const elementPattern = /([a-zA-Z_$][a-zA-Z0-9_.$]*)/g;
+        let elementMatch: RegExpExecArray | null;
+        while ((elementMatch = elementPattern.exec(arrayText)) !== null) {
+          const element = elementMatch[1].toLowerCase();
+          if (element === varName.toLowerCase()) continue;
+          if (AUTH_NAME_SUBSTRINGS.some(sub => element.includes(sub))) {
+            if (!isOptionalAuthName(element)) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
  * v0.3.0: AST-based auth detection.
  *
  * Walks the arguments of a route's CallExpression node directly, checking
@@ -225,11 +320,22 @@ function checkNodeForAuth(node: import('@babel/types').Node | null | undefined):
 
     case 'ArrayExpression': {
       // e.g. `[auth, log]`, `[verifyToken, rateLimiter]`
+      // Also handles `[...middlewares, ...inboxMiddlewares]` (spread arrays)
       const elements = (node as unknown as { elements: (import('@babel/types').Node | null)[] }).elements;
       for (const el of elements) {
         if (checkNodeForAuth(el)) return true;
       }
       return false;
+    }
+
+    case 'SpreadElement': {
+      // v1.8.0: Handle array spread — `[...middlewares, ...authMiddlewares]`
+      // The SpreadElement wraps an Identifier (the variable name being spread).
+      // We check the variable name itself for auth indicators. For full
+      // resolution (looking up the array contents), the caller must use
+      // resolveSpreadAuth() with the file content.
+      const argument = (node as unknown as { argument: import('@babel/types').Node }).argument;
+      return checkNodeForAuth(argument);
     }
 
     default:

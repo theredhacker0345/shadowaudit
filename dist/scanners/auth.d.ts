@@ -39,6 +39,23 @@
  *     would wrongly report `hasAuth: true`.
  */
 /**
+ * v1.8.0: Resolve spread-element middleware arrays by looking up the
+ * variable declaration in the file content.
+ *
+ * When code uses:
+ *   const middlewares = [middleware.activitypub.assertS2S, middleware.activitypub.verify];
+ *   app.post('/inbox', [...middlewares, ...inboxMiddlewares], handler);
+ *
+ * The SpreadElement check in checkNodeForAuth() only checks the variable NAME
+ * (e.g., "middlewares" → no auth indicator). This function resolves the
+ * variable's array declaration and checks each element for auth indicators.
+ *
+ * @param fileContent The full file content (for variable lookup)
+ * @param routeLine   1-indexed line number of the route declaration
+ * @returns true if any spread-variable's array contains auth middleware
+ */
+export declare function resolveSpreadAuth(fileContent: string, routeLine: number): boolean;
+/**
  * v0.3.0: AST-based auth detection.
  *
  * Walks the arguments of a route's CallExpression node directly, checking

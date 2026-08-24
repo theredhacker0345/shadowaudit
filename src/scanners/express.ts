@@ -6,7 +6,7 @@ import type { NodePath } from '@babel/traverse';
 import type { CallExpression, File, Node } from '@babel/types';
 import { Route, MountPoint } from '../types';
 import { logger } from '../utils/logger';
-import { detectAuthInRoute, detectAuthFromCallArgs } from './auth';
+import { detectAuthInRoute, detectAuthFromCallArgs, resolveSpreadAuth } from './auth';
 import { readFilesParallel, DEFAULT_CONCURRENCY } from './utils/parallel';
 import { isEnvOnlyRouteAST, hasControllerAuth, hasUpstreamAuth } from '../utils/auth-context';
 
@@ -190,13 +190,20 @@ function extractRoutes(
       // that the string-based pattern matching would miss.
       const hasAuthFromAST = detectAuthFromCallArgs(node.arguments as unknown[]);
 
+      // v1.8.0: Resolve spread-element middleware arrays. When code uses
+      // `[...middlewares, ...inboxMiddlewares]`, the AST check returns false
+      // because it can't resolve the variable contents. resolveSpreadAuth()
+      // looks up the variable declaration in the file content and checks
+      // each array element for auth indicators.
+      const hasAuthFromSpread = !hasAuthFromAST && resolveSpreadAuth(fileContent, line);
+
       // PATTERN 1+2 — direct method call with StringLiteral path:
       //   app.get('/path', handler)
       //   router.post('/path', handler)
       if (firstArg && firstArg.type === 'StringLiteral') {
         const routePath = (firstArg as unknown as StringLitNode).value;
         const hasAuth =
-          hasAuthFromAST ||
+          hasAuthFromAST || hasAuthFromSpread ||
           detectAuthInRoute(fileContent, line, routePath, authPatterns);
         // v1.7.0: Best-effort advanced auth context detection.
         const envOnly = !hasAuth && isEnvOnlyRouteAST(p as unknown as { parentPath: any });
@@ -226,7 +233,7 @@ function extractRoutes(
           if (el && el.type === 'StringLiteral' && typeof el.value === 'string') {
             const routePath = el.value;
             const hasAuth =
-              hasAuthFromAST ||
+              hasAuthFromAST || hasAuthFromSpread ||
               detectAuthInRoute(fileContent, line, routePath, authPatterns);
             const envOnly = !hasAuth && isEnvOnlyRouteAST(p as unknown as { parentPath: any });
             const controllerAuth = !hasAuth && !envOnly && hasControllerAuth(fileContent, line);
@@ -254,7 +261,7 @@ function extractRoutes(
         const routePath = findRoutePathInChain(node);
         if (routePath !== null) {
           const hasAuth =
-            hasAuthFromAST ||
+            hasAuthFromAST || hasAuthFromSpread ||
             detectAuthInRoute(fileContent, line, routePath, authPatterns);
           const envOnly = !hasAuth && isEnvOnlyRouteAST(p as unknown as { parentPath: any });
           const controllerAuth = !hasAuth && !envOnly && hasControllerAuth(fileContent, line);
@@ -334,6 +341,35 @@ function shouldExcludeFile(absPath: string, ignore: string[]): boolean {
     basename.startsWith('test-') ||
     basename.startsWith('e2e-')
   ) {
+    return true;
+  }
+
+  // v1.8.0: Exclude Vue.js composable files (use-*.ts/use-*.js)
+  // These are Vue frontend composables, NOT Express server routes.
+  // Directus, Nuxt, and other Vue-based projects use these for
+  // frontend routing — they look like Express routes but aren't.
+  if (
+    basename.startsWith('use-') && (
+      basename.endsWith('.ts') || basename.endsWith('.js') ||
+      basename.endsWith('.tsx') || basename.endsWith('.jsx')
+    )
+  ) {
+    return true;
+  }
+
+  // v1.8.0: Exclude CLI command directories (cli/commands/)
+  // Strapi, NestJS, and other frameworks put CLI route definitions in
+  // src/cli/commands/ — these look like Express routes but are CLI handlers.
+  if (
+    segments.includes('cli') && segments.includes('commands')
+  ) {
+    return true;
+  }
+
+  // v1.8.0: Exclude example/tutorial directories
+  // KeystoneJS and other frameworks put demo routes in examples/ — these
+  // are not production code and generate false positives.
+  if (segments.includes('examples') || segments.includes('example')) {
     return true;
   }
 
