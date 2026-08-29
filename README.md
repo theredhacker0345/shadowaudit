@@ -78,7 +78,7 @@ Only `[no auth]` routes count as CRITICAL in the risk score. The other 4 statuse
 - ✅ **SARIF for GitHub Security tab** — upload findings to GitHub's native security UI
 - ✅ **Badge SVG** — embed your risk score in your README
 
-### Pro tier ($19/mo founding price — first 20 slots only)
+### Pro tier ($19/mo founding rate · $40/mo standard)
 
 - 🔒 **Cloud dashboard** — scan history, trends, diff reports between deploys
 - 🔒 **ABOM PDF reports** — compliance-ready Application Bill of Materials
@@ -203,7 +203,7 @@ Risk score recalculates based on remaining findings only.
 
 The CLI is free forever — all 8 frameworks, all output formats, unlimited scanning, no signup. Pro adds the hosted layer:
 
-| | Free | Pro ($19/mo founding · $39 after) |
+| | Open Source | Pro ($19/mo founding · $40/mo after) |
 |---|---|---|
 | Local scanning (all 8 frameworks) | ✓ unlimited | ✓ unlimited |
 | SARIF / JSON / markdown / table output | ✓ | ✓ |
@@ -214,6 +214,12 @@ The CLI is free forever — all 8 frameworks, all output formats, unlimited scan
 | Share links (`--share`) | — | ✓ |
 | Email alerts on CRITICAL findings | — | ✓ |
 | ABOM PDF export | — | ✓ |
+
+The first 20 subscribers lock the **founding rate — $19/mo or $179/yr for life**. After that, Pro is $40/mo or $384/yr and every checkout link flips automatically — founding members keep their locked price from their original subscription.
+
+**Enterprise** — SSO/SAML, team seats, custom scanners, compliance reporting, SLA. Priced individually — contact [arifubaid0345@proton.me](mailto:arifubaid0345@proton.me).
+
+**Payments** — crypto (USDC, BTC, ETH, USDT) via Suby out of the box, or debit card: [message us on WhatsApp](https://wa.me/923552706540?text=Hi!%20I%20want%20to%20pay%20for%20shadowaudit%20Pro%20via%20debit%20card) and we'll set you up.
 
 Check your tier anytime with `shadowaudit --status`. Manage billing or upgrade at [the pricing page](https://shadowaudit-dashboard.vercel.app/pricing). 14-day full refund, no questions asked. Cancel anytime.
 
