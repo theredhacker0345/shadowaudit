@@ -223,6 +223,11 @@ Check your tier anytime with `shadowaudit --status`. Manage billing or upgrade a
 
 ## What's New
 
+### v1.9.1 — Fixed the README quickstart (ancestor-aware framework detection)
+
+- **`shadowaudit --dir ./src` now works on standard project layouts.** v1.9.0's auto-detection only looked *inside* the scan directory, so any project with `package.json` at the repo root and sources in `./src` — the exact layout in the 30-second quickstart above — failed with `Could not auto-detect framework` and exit 2. Detection now resolves in order: the scan dir itself (nearest marker wins), then the ancestor chain up to 5 levels up (covers repo roots and monorepo package roots), then the cwd. Monorepo-safe: a nested package declaring `@nestjs/core` wins over a root-level `express` dependency.
+- 5 new regression tests (520 total). Scanning behavior is unchanged — only framework resolution widened.
+
 ### v1.9.0 — Free/Pro tier clarity, `--status`, and 30+ fixes from adversarial QA
 
 **Cloud & tiers:**

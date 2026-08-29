@@ -1,6 +1,6 @@
 {
   "name": "shadowaudit",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "Static API security scanner — finds undocumented & unauthenticated routes across 8 frameworks (Express, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot). Maps to OWASP API Top 10.",
   "main": "dist/index.js",
   "bin": {

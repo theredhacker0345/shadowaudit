@@ -238,8 +238,47 @@ async function detectFramework(dir) {
     return null;
 }
 /**
- * v1.9.0: Shared --cloud upload block.
+ * v1.9.1 FIX: Ancestor-aware framework auto-detection.
  *
+ * detectFramework() only checks the directory it is given. When users run
+ * the README quickstart — `shadowaudit --dir ./src` — on a standard project
+ * layout (package.json at the repo ROOT, sources in ./src), the scan dir
+ * itself has no framework markers, so detection failed with exit 2:
+ *
+ *   [ERROR] Could not auto-detect framework. Use --framework …
+ *
+ * That broke the 30-second quickstart for every fresh install. Detection now:
+ *   1. checks the scan dir itself (nearest marker still wins), then
+ *   2. walks UP the ancestor chain (nearest-first, max 5 levels) — covers
+ *      repo roots and monorepo package roots above the scan dir, then
+ *   3. falls back to the process cwd (covers --dir pointing outside cwd).
+ *
+ * Scanning itself is unchanged — only framework RESOLUTION widens.
+ */
+async function detectFrameworkSmart(scanDir) {
+    // 1. Direct markers in the scan dir itself (previous behaviour).
+    const direct = await detectFramework(scanDir);
+    if (direct)
+        return direct;
+    // 2. Walk up the ancestor chain, nearest ancestor first.
+    let current = path.resolve(scanDir);
+    for (let i = 0; i < 5; i++) {
+        const parent = path.dirname(current);
+        if (parent === current)
+            break; // reached filesystem root
+        current = parent;
+        const detected = await detectFramework(current);
+        if (detected)
+            return detected;
+    }
+    // 3. Fall back to the invocation directory (cwd).
+    if (path.resolve(process.cwd()) !== path.resolve(scanDir)) {
+        return detectFramework(process.cwd());
+    }
+    return null;
+}
+/**
+ * v1.9.0: Shared --cloud upload block.
  * Used by BOTH the full spec-comparison flow and the no-spec early-exit flow.
  * Previously, `--cloud` without `--spec` silently skipped the upload (the
  * early-exit path never reached the upload code) — even though the guide's
@@ -532,8 +571,11 @@ async function main() {
         }
     }
     else {
+        // v1.9.1: ancestor-aware detection — `--dir ./src` with package.json at
+        // the repo root now auto-detects instead of failing. See
+        // detectFrameworkSmart() above for the full resolution order.
         const detectDir = options.dir || process.cwd();
-        const detected = await detectFramework(detectDir);
+        const detected = await detectFrameworkSmart(detectDir);
         if (detected === null) {
             // Defer the warning until after loadConfig so it appears in the right
             // place in the log stream. For now, mark as unknown and warn later.
