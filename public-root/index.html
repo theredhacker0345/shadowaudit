@@ -981,9 +981,9 @@ footer {
     <div class="stat-sub">Fetched live from the npm registry.</div>
   </div>
   <div class="stat reveal">
-    <div class="stat-num"><span data-target="495">0</span></div>
+    <div class="stat-num"><span data-target="520">0</span></div>
     <div class="stat-label">tests passing</div>
-    <div class="stat-sub">Across 26 test files. Zero failures.</div>
+    <div class="stat-sub">Across 32 test files. Zero failures.</div>
   </div>
   <div class="stat reveal">
     <div class="stat-num"><span data-target="8">0</span></div>
@@ -1024,8 +1024,8 @@ footer {
     <div class="how-step reveal">
       <div class="how-num">02 — Scan</div>
       <h3 class="how-title">Static analysis, zero runtime</h3>
-      <p class="how-body">Crawls your framework's route declarations at AST level. 495 tests across 26 files ensure precision. What your code exposes versus what your spec says — compared exactly.</p>
-      <div class="how-code">✓ 495 tests  ✓ 0 failures  exit 0</div>
+      <p class="how-body">Crawls your framework's route declarations at AST level. 520 tests across 32 files ensure precision. What your code exposes versus what your spec says — compared exactly.</p>
+      <div class="how-code">✓ 520 tests  ✓ 0 failures  exit 0</div>
     </div>
     <div class="how-step reveal">
       <div class="how-num">03 — Surface</div>
@@ -1084,12 +1084,12 @@ footer {
       <div class="plan-tagline">MIT forever. No strings.</div>
       <ul class="plan-features">
         <li class="has">Full CLI — all 8 frameworks</li>
-        <li class="has">495 tests, all passing</li>
-        <li class="has">Table, JSON, SARIF output</li>
+        <li class="has">520 tests, all passing</li>
+        <li class="has">Table, JSON, SARIF + Markdown output</li>
         <li class="has">CI/CD · exit codes 0/1/2</li>
         <li class="no">Web dashboard</li>
-        <li class="no">Zombie API detection</li>
-        <li class="no">Team collaboration</li>
+        <li class="no">Cloud sync + share links</li>
+        <li class="no">Scan history + diff reports</li>
       </ul>
       <button class="plan-btn secondary" onclick="copyText('npm install -g shadowaudit')">npm install -g shadowaudit</button>
     </div>
@@ -1101,29 +1101,30 @@ footer {
       <ul class="plan-features">
         <li class="has">Everything in Free</li>
         <li class="has">Web dashboard + history</li>
-        <li class="has">Zombie API detection</li>
         <li class="has">Diff reports (CI to CI)</li>
-        <li class="has">Slack + GitHub notifications</li>
+        <li class="has">Unlimited share links (--share)</li>
+        <li class="has">Email alerts on CRITICAL findings</li>
+        <li class="has">ABOM PDF reports</li>
         <li class="no">Team seats</li>
         <li class="no">SSO / SAML</li>
       </ul>
-      <button class="plan-btn primary" onclick="window.location.href='https://shadowaudit-dashboard.vercel.app/'">start free trial</button>
+      <button class="plan-btn primary" onclick="window.location.href='https://shadowaudit-dashboard.vercel.app/pricing'">get pro — $19 founding</button>
     </div>
     <div class="plan reveal">
-      <div class="plan-badge">—</div>
+      <div class="plan-badge">planned</div>
       <div class="plan-name">Team</div>
       <div class="plan-price">$99<span class="period">/mo</span></div>
-      <div class="plan-tagline">For engineering orgs.</div>
+      <div class="plan-tagline">For engineering orgs. On the roadmap.</div>
       <ul class="plan-features">
         <li class="has">Everything in Pro</li>
-        <li class="has">Unlimited team seats</li>
-        <li class="has">Org-wide dashboards</li>
-        <li class="has">Compliance exports (SOC2)</li>
+        <li class="has">Unlimited team seats (planned)</li>
+        <li class="has">Org-wide dashboards (planned)</li>
+        <li class="has">SSO / SAML (planned)</li>
+        <li class="has">Compliance exports (planned)</li>
         <li class="has">Priority support</li>
-        <li class="has">SSO / SAML</li>
-        <li class="no">Custom SLA</li>
+        <li class="has">Custom SLA (enterprise)</li>
       </ul>
-      <a href="mailto:arifubaid0345@gmail.com?cc=ubaid0345@proton.me" class="plan-btn secondary">contact us</a>
+      <a href="mailto:arifubaid0345@gmail.com?cc=ubaid0345@proton.me" class="plan-btn secondary">join the waitlist</a>
     </div>
   </div>
 </section>
@@ -1171,8 +1172,8 @@ footer {
   <div class="footer-bottom">
     <div class="footer-copy">© 2026 shadowaudit — MIT licensed — built in Karachi</div>
     <div class="footer-badges">
-      <span class="footer-badge">v1.5.0</span>
-      <span class="footer-badge">495 tests</span>
+      <span class="footer-badge">v1.9.1</span>
+      <span class="footer-badge">520 tests</span>
       <span class="footer-badge">MIT</span>
     </div>
   </div>
@@ -1259,14 +1260,14 @@ document.querySelectorAll('a, button, .install-cmd, .fw-item').forEach(function(
 
 function buildMarquee() {
   var items = [
-    { num: '495', text: ' tests passing' },
+    { num: '520', text: ' tests passing' },
     { num: '8', text: ' frameworks' },
     { num: '2,449', text: ' GitLab routes detected' },
     { num: '766', text: ' Mastodon routes' },
     { num: '1,017', text: ' Grape API routes' },
     { num: '0%', text: ' false-positive rate' },
     { num: 'MIT', text: ' licensed' },
-    { num: 'v1.5.0', text: ' current release' }
+    { num: 'v1.9.1', text: ' current release' }
   ];
   var track = document.getElementById('marquee-track');
   var html = '';
