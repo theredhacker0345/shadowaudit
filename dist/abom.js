@@ -122,6 +122,7 @@ function calculateRiskScore(route, documented) {
  */
 function generateABOM(routes, findings, options) {
     const documentedPaths = options.documentedPaths || new Set();
+    const documentedMethodPaths = options.documentedMethodPaths;
     const seen = new Map();
     for (const r of routes) {
         if (r.method.toUpperCase() === 'USE')
@@ -137,7 +138,7 @@ function generateABOM(routes, findings, options) {
     }
     const abomRoutes = [];
     for (const route of seen.values()) {
-        const documented = isDocumented(route, documentedPaths);
+        const documented = isDocumented(route, documentedPaths, documentedMethodPaths);
         const { score, factors } = calculateRiskScore(route, documented);
         const id = crypto
             .createHash('sha256')
@@ -176,7 +177,9 @@ function generateABOM(routes, findings, options) {
         .map((f) => {
         const key = `${f.route.method.toUpperCase()} ${normalizePath(f.route.path)}`;
         const winningRoute = seen.get(key);
-        const documented = winningRoute ? isDocumented(winningRoute, documentedPaths) : false;
+        const documented = winningRoute
+            ? isDocumented(winningRoute, documentedPaths, documentedMethodPaths)
+            : false;
         const routeForScoring = winningRoute || f.route;
         const { score } = calculateRiskScore(routeForScoring, documented);
         return {
@@ -232,9 +235,29 @@ function generateABOM(routes, findings, options) {
 }
 /**
  * Check if a route is documented in the spec.
+ *
+ * v1.9.0: if documentedMethodKeys ("METHOD /path" entries) are provided,
+ * matching is method-aware — a path-only match no longer counts, so
+ * `GET /x` is undocumented when only `POST /x` is in the spec. Without
+ * method keys (older callers/tests) the original path-only behavior applies.
  */
-function isDocumented(route, documentedPaths) {
+function isDocumented(route, documentedPaths, documentedMethodKeys) {
     const normalized = normalizePath(route.path);
+    if (documentedMethodKeys && documentedMethodKeys.size > 0) {
+        const routeMethod = route.method.toUpperCase();
+        for (const mk of documentedMethodKeys) {
+            const sp = mk.indexOf(' ');
+            if (sp < 0)
+                continue;
+            const m = mk.slice(0, sp).toUpperCase();
+            const p = mk.slice(sp + 1);
+            if (m === routeMethod &&
+                (normalizePath(p) === normalized || p === route.path)) {
+                return true;
+            }
+        }
+        return false;
+    }
     for (const docPath of documentedPaths) {
         const docNormalized = normalizePath(docPath);
         if (docNormalized === normalized || docPath === route.path) {

@@ -387,8 +387,12 @@ export function hasUpstreamAuth(fileContent: string, mountLine: number): boolean
     const line = lines[i] || '';
     const lower = line.toLowerCase();
 
-    // Must be a `app.use(...)` or `server.use(...)` call.
-    if (!lower.match(/\b(?:app|server|express|koa)\s*\.\s*use\s*\(/)) continue;
+    // Must be a `app.use(...)` / `server.use(...)` call.
+    // v1.9.0: also accept `router.use(...)` / `api.use(...)` —
+    // `router.use(requireAuth)` before route definitions is a very common
+    // Express idiom that was previously invisible to this check.
+    // (Brutal-test agent 6-b FN-1.)
+    if (!lower.match(/\b(?:app|server|express|koa|router|api)\s*\.\s*use\s*\(/)) continue;
 
     // Check if any known auth middleware name appears in the line.
     if (UPSTREAM_AUTH_NAMES.some(name => lower.includes(name))) {

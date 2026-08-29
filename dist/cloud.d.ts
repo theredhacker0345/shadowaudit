@@ -1,10 +1,10 @@
 /**
- * Cloud sync module — pushes scan results to the shadowaudit.dev dashboard.
+ * Cloud sync module — pushes scan results to the shadowaudit dashboard.
  *
  * v1.1.0: Initial implementation.
  *
  * When the user passes --cloud, the scan results (findings, stats, metadata)
- * are uploaded to the shadowaudit.dev API. The user gets back a URL where
+ * are uploaded to the dashboard API. The user gets back a URL where
  * they can view their scan results in the hosted dashboard.
  *
  * This is the upgrade trigger that converts CLI downloads into SaaS revenue.
@@ -15,6 +15,11 @@
  * (set via `shadowaudit --cloud-login <token>`). If no token is found, the
  * upload is skipped with a helpful message.
  */
+/**
+ * The dashboard base URL (for upgrade links, login pointers, etc).
+ * v1.9.0: exported so index.ts can print consistent guidance.
+ */
+export declare function getDashboardUrl(): string;
 export interface CloudScanPayload {
     timestamp: string;
     tool: string;
@@ -55,6 +60,10 @@ export interface CloudUploadResult {
 /**
  * Reads the stored cloud API token from ~/.shadowaudit-cloud-token.
  * Returns null if no token is found.
+ *
+ * v1.9.0: also returns null for corrupted token files (binary garbage,
+ * non-printable bytes) instead of letting them leak into a fetch header
+ * and produce cryptic undici errors. (Brutal-test agent 6-d bug B6.)
  */
 export declare function getCloudToken(): string | null;
 /**
@@ -62,7 +71,7 @@ export declare function getCloudToken(): string | null;
  */
 export declare function setCloudToken(token: string): void;
 /**
- * Uploads scan results to the shadowaudit.dev dashboard.
+ * Uploads scan results to the shadowaudit dashboard.
  *
  * Returns a CloudUploadResult with the URL of the scan on the dashboard,
  * or an error message if the upload failed.
@@ -80,4 +89,26 @@ export declare function uploadScan(payload: CloudScanPayload): Promise<CloudUplo
  * specific scan. Otherwise, it points to the dashboard homepage.
  */
 export declare function printUpgradeTrigger(uploadResult?: CloudUploadResult): void;
+/**
+ * Result shape for the /api/whoami account-status endpoint (v1.9.0).
+ * status 0 = network/DNS failure (error holds the message); otherwise the
+ * HTTP status code from the dashboard.
+ */
+export interface WhoamiResult {
+    ok: boolean;
+    status: number;
+    tier?: 'free' | 'pro';
+    email?: string | null;
+    scansSynced?: number;
+    lastScanAt?: string | null;
+    error?: string;
+}
+/**
+ * Checks the caller's cloud account status (v1.9.0).
+ *
+ * Backs `shadowaudit --status`: sends the saved token to /api/whoami and
+ * returns tier ('free' | 'pro'), masked email, and sync counts. Never
+ * throws — network and server errors come back as { ok: false }.
+ */
+export declare function whoami(): Promise<WhoamiResult>;
 //# sourceMappingURL=cloud.d.ts.map

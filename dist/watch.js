@@ -77,7 +77,10 @@ const WATCHED_EXTENSIONS = new Set([
  * to have a watched extension (e.g. .cache.ts).
  */
 function isHiddenSegment(segment) {
-    return segment.startsWith('.') && segment !== '.';
+    // v1.9.0 FIX: '..' was treated as a hidden segment, so any watch dir given
+    // as a relative path containing .. (e.g. `--dir ../fixture`) silently
+    // ignored ALL file-change events. (Brutal-test agent 6-c bug #3.)
+    return segment.startsWith('.') && segment !== '.' && segment !== '..';
 }
 /**
  * Returns true if a file path is one we should re-scan on change.

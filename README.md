@@ -107,6 +107,12 @@ shadowaudit --dir ./src --spec ./openapi.json
 # SARIF output for GitHub Security tab
 shadowaudit --dir ./src --format sarif > shadowaudit.sarif
 
+# Check your cloud account tier & sync status (Free/Pro)
+shadowaudit --status
+
+# Save your dashboard token for --cloud
+shadowaudit --cloud-login <your-token>
+
 # Upload to cloud dashboard (Pro)
 shadowaudit --dir ./src --cloud
 
@@ -195,17 +201,53 @@ Risk score recalculates based on remaining findings only.
 
 ## Pricing
 
-- **Free**: Full CLI, all 8 frameworks, OWASP mapping, risk score, `.shadowauditignore`
-- **Pro**: $19/mo (founding price, first 20 slots only) — dashboard, ABOM PDFs, share links, scan history
-- **Yearly**: $179/yr (save 2 months)
+The CLI is free forever — all 8 frameworks, all output formats, unlimited scanning, no signup. Pro adds the hosted layer:
 
-14-day full refund, no questions asked. Cancel anytime.
+| | Free | Pro ($19/mo founding · $39 after) |
+|---|---|---|
+| Local scanning (all 8 frameworks) | ✓ unlimited | ✓ unlimited |
+| SARIF / JSON / markdown / table output | ✓ | ✓ |
+| ABOM generation + diffing (local) | ✓ | ✓ |
+| `--fail-on` CI policy gates | ✓ | ✓ |
+| Cloud dashboard sync (`--cloud`) | — | ✓ |
+| Scan history + trend tracking | — | ✓ |
+| Share links (`--share`) | — | ✓ |
+| Email alerts on CRITICAL findings | — | ✓ |
+| ABOM PDF export | — | ✓ |
 
-→ **[See pricing →](https://shadowaudit-dashboard.vercel.app/pricing)**
+Check your tier anytime with `shadowaudit --status`. Manage billing or upgrade at [the pricing page](https://shadowaudit-dashboard.vercel.app/pricing). 14-day full refund, no questions asked. Cancel anytime.
+
+**The promise:** no feature that is free today will ever move behind a paywall. Pro adds collaboration and history — it never removes CLI capabilities.
 
 ---
 
 ## What's New
+
+### v1.9.0 — Free/Pro tier clarity, `--status`, and 30+ fixes from adversarial QA
+
+**Cloud & tiers:**
+- **Fixed cloud sync end-to-end** — the CLI always sent its token via the `Authorization` header, but the dashboard API only read `body.token`, so `--cloud` failed with `400 Missing token field` for every prior version. The API now accepts the header (all existing CLI versions work once the dashboard redeploys).
+- **New `--status`** — check your account tier (Free/Pro), masked email, scans synced, and last sync time without running a scan.
+- **`--cloud` now works in every mode** — previously it silently skipped the upload when no `--spec` was given (the guide's own `--dir ./src --cloud` example never synced) and in `--format json|markdown` scan-only mode. Uploads now run on all paths.
+- **Friendlier tier errors** — a 402 from `--cloud` prints a clear "cloud sync is a Pro feature, your local scan completed fine" message with the upgrade link instead of a raw API error.
+- **Bare `--cloud-login`** — running it without a token prints where to get one (sign in → copy token); empty/whitespace tokens are rejected.
+- **Cleaner machine-readable output** — `--cloud` no longer prints `[INFO] Uploading…` after JSON/SARIF output (broke `| jq`); malformed dashboard responses fail loudly instead of fabricating a FREE account.
+- **Default cloud URL corrected** — the CLI now talks to `shadowaudit-dashboard.vercel.app` directly (the old default pointed at a `.dev` domain that was never ours and has since been registered by an unrelated project — do not use it).
+
+**Scanner fixes (found by 5-agent adversarial QA):**
+- **Grape support is now real** — the Grape scanner shipped in v1.x but was never wired into auto-detection or `--framework` dispatch (unreachable dead code). Now: `--framework grape` works and Gemfile/`lib/api/` detection returns it automatically.
+- **`router.use(requireAuth)` detected** — the very common Express idiom was invisible to upstream-auth detection; now marks subsequent routes `[upstream-auth]`.
+- **Optional-auth denylist extended** — `maybeAuth`, `ifAuthenticated`, `optionalSession` and friends no longer falsely mark routes as `[auth]` (these hid unauthenticated endpoints).
+- **`validateBearer`-style middleware detected** — `bearer` added to auth-name substrings.
+
+**CLI contract fixes:**
+- **Exit-code contract enforced** — invalid `--fail-on`/`--format`/`--concurrency` values now exit 2 with a clear error (previously `--fail-on medium` printed "pipeline will FAIL" but **exited 0**).
+- **`--dir` existence validated** — a typo'd path previously "scanned" nothing and exited 0, silently passing CI.
+- **`--coverage --format json` fixed** — the JSON went to stderr, leaving stdout empty for `| jq`.
+- **`--coverage` without `--spec`** — now a clean exit-2 error (was a silent no-op).
+- **`--watch` with relative `../` paths fixed** — paths containing `..` were treated as hidden and all file changes silently ignored.
+- **`--abom` composes with all modes** — previously `--abom` + `--reverse`/`--coverage`/`--generate-spec` never wrote the manifest; `--abom` without `--spec` produced phantom CRITICALs and a `Spec file not found: undefined` warning; unwritable `--abom-output` dumped a stack trace. All fixed.
+- **ABOM risk scores are method-aware** — `GET /x` was marked documented (risk understated) whenever any method of `/x` was in the spec. Documented status now matches METHOD+PATH.
 
 ### v1.8.0 — 3 false-positive fixes (array spread, Vue composables, CLI commands)
 
@@ -545,8 +587,9 @@ Options:
   --abom-sign         Sign the ABOM with ed25519 (requires ABOM_SIGNING_KEY env var)
   --abom-output <path> Write ABOM JSON to file (default: ./abom.json)
   --abom-diff <a> <b> Diff two ABOM files (added / removed / risk-changed routes)
-  --cloud             Upload scan results to the shadowaudit cloud dashboard
-  --cloud-login       Authenticate with the shadowaudit cloud (interactive)
+  --cloud             Upload scan results to the shadowaudit cloud dashboard (Pro)
+  --cloud-login [token] Save your dashboard API token (bare flag shows where to get one)
+  --status            Show your cloud account tier (Free/Pro) and sync status
   -h, --help          display help for command
 ```
 

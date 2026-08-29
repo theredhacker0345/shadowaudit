@@ -164,9 +164,17 @@ export function generateABOM(
     specFile: string | null;
     toolVersion: string;
     documentedPaths?: Set<string>;
+    /**
+     * v1.9.0: method-aware documented keys ("METHOD /path"). When provided,
+     * documented status is decided by METHOD+PATH — previously a path-only
+     * match marked GET /x documented just because POST /x was in the spec,
+     * understating its risk score. (Brutal-test agent 6-c bug #1.)
+     */
+    documentedMethodPaths?: Set<string>;
   },
 ): ABOMManifest {
   const documentedPaths = options.documentedPaths || new Set<string>();
+  const documentedMethodPaths = options.documentedMethodPaths;
 
   const seen = new Map<string, Route>();
   for (const r of routes) {
@@ -182,7 +190,7 @@ export function generateABOM(
 
   const abomRoutes: ABOMRoute[] = [];
   for (const route of seen.values()) {
-      const documented = isDocumented(route, documentedPaths);
+      const documented = isDocumented(route, documentedPaths, documentedMethodPaths);
       const { score, factors } = calculateRiskScore(route, documented);
       const id = crypto
         .createHash('sha256')
@@ -222,7 +230,9 @@ export function generateABOM(
       .map((f) => {
         const key = `${f.route.method.toUpperCase()} ${normalizePath(f.route.path)}`;
         const winningRoute = seen.get(key);
-        const documented = winningRoute ? isDocumented(winningRoute, documentedPaths) : false;
+        const documented = winningRoute
+          ? isDocumented(winningRoute, documentedPaths, documentedMethodPaths)
+          : false;
         const routeForScoring = winningRoute || f.route;
         const { score } = calculateRiskScore(routeForScoring, documented);
         return {
@@ -283,9 +293,34 @@ export function generateABOM(
 
 /**
  * Check if a route is documented in the spec.
+ *
+ * v1.9.0: if documentedMethodKeys ("METHOD /path" entries) are provided,
+ * matching is method-aware — a path-only match no longer counts, so
+ * `GET /x` is undocumented when only `POST /x` is in the spec. Without
+ * method keys (older callers/tests) the original path-only behavior applies.
  */
-function isDocumented(route: Route, documentedPaths: Set<string>): boolean {
+function isDocumented(
+  route: Route,
+  documentedPaths: Set<string>,
+  documentedMethodKeys?: Set<string>,
+): boolean {
   const normalized = normalizePath(route.path);
+  if (documentedMethodKeys && documentedMethodKeys.size > 0) {
+    const routeMethod = route.method.toUpperCase();
+    for (const mk of documentedMethodKeys) {
+      const sp = mk.indexOf(' ');
+      if (sp < 0) continue;
+      const m = mk.slice(0, sp).toUpperCase();
+      const p = mk.slice(sp + 1);
+      if (
+        m === routeMethod &&
+        (normalizePath(p) === normalized || p === route.path)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
   for (const docPath of documentedPaths) {
     const docNormalized = normalizePath(docPath);
     if (docNormalized === normalized || docPath === route.path) {

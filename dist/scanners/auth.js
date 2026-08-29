@@ -63,6 +63,7 @@ const AUTH_NAME_SUBSTRINGS = [
     'session',
     'token',
     'jwt',
+    'bearer', // v1.9.0: validateBearer / bearerGuard etc. (brutal-test agent 6-b FN-2)
     'passport',
     'permission',
     'isadmin',
@@ -96,6 +97,16 @@ const AUTH_OPTIONAL_DENYLIST = [
     'auth.optional',
     'authoptional',
     'optionalauth',
+    // v1.9.0 additions (brutal-test agent 6-b FP-1) — the optional-auth
+    // convention extends beyond the exact "optionalAuth" forms:
+    'maybeauth', // maybeAuth / maybe_auth — auth attempted, never enforced
+    'maybeauthenticate',
+    'ifauth', // ifAuthenticated / if_auth — conditional attach-user
+    'optionalsession', // optionalSession — session middleware in optional mode
+    'optionaltoken',
+    'optionaljwt',
+    'optionallogin',
+    'optionalsignin',
 ];
 /**
  * Checks whether a (lower-cased) identifier/name is on the optional-auth

@@ -14,6 +14,7 @@ import { scanDjango } from './scanners/django';
 import { scanFlask } from './scanners/flask';
 import { scanNestJS } from './scanners/nestjs';
 import { scanRails } from './scanners/rails';
+import { scanGrape, hasGrapeApi } from './scanners/grape';
 import { scanSpringBoot } from './scanners/springboot';
 import { normalizeConcurrency } from './scanners/utils/parallel';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
@@ -24,7 +25,7 @@ import { loadCache, saveCache, computeDiff, ensureGitignore, CACHE_FILENAME, CAC
 import { Config, Route, Finding, ComparisonResult } from './types';
 import { watchDirectory, installCleanExit } from './watch';
 import { reverseCompareRoutes, scoreSpecCoverage } from './comparator';
-import { uploadScan, printUpgradeTrigger, setCloudToken, getCloudToken, CloudScanPayload } from './cloud';
+import { uploadScan, printUpgradeTrigger, setCloudToken, getCloudToken, CloudScanPayload, whoami, getDashboardUrl } from './cloud';
 import { getStoredToken, saveToken, printCloudCTA } from './cta';
 import { createShareReport, printShareResult, SharePayload } from './share';
 import { runGitHubActionsIntegration } from './github-annotations';
@@ -40,7 +41,7 @@ program
   .option('--spec <path>', 'Path to OpenAPI/Swagger spec file')
   .option('--format <type>', 'Output format: table, json, sarif, markdown')
   .option('--fail-on <level>', 'Fail CI pipeline on: critical, high, info')
-  .option('--framework <name>', 'Force framework: express, fastapi, django, flask, nestjs, rails, springboot (alias: spring)')
+  .option('--framework <name>', 'Force framework: express, fastapi, django, flask, nestjs, rails, grape, springboot (alias: spring)')
   .option('--generate-spec', 'Generate OpenAPI spec from scanned routes (no comparison)')
   .option('--diff', 'Show only new findings since last scan (requires persistent cache)')
   .option('--concurrency <n>', 'Parallel file scan concurrency (default: 8, max: 64)', '8')
@@ -49,8 +50,9 @@ program
   .option('--coverage', 'v1.0.0+ — Score OpenAPI spec completeness (descriptions, params, responses, security)')
   .option('--ignore-paths <paths>', 'v1.0.1+ — Comma-separated paths to ignore (exact, /prefix/*, or * for all)')
   .option('--allowlist <file>', 'v1.0.4+ — JSON file with public route patterns (downgrades CRITICAL → INFO)')
-  .option('--cloud', 'v1.1.0+ — Push scan results to shadowaudit.dev dashboard (Pro tier)')
-  .option('--cloud-login <token>', 'v1.1.0+ — Save your shadowaudit.dev API token for --cloud')
+  .option('--cloud', 'v1.1.0+ — Push scan results to the shadowaudit cloud dashboard (Pro tier)')
+  .option('--cloud-login [token]', 'v1.1.0+ — Save your shadowaudit API token for --cloud (bare flag shows where to get one)')
+  .option('--status', 'v1.9.0+ — Show your cloud account tier (Free/Pro) and sync status, then exit')
   .option('--abom', 'v1.2.0+ — Generate API Bill of Materials (ABOM) manifest')
   .option('--abom-sign <key>', 'v1.2.0+ — Sign the ABOM with an ed25519 private key file')
   .option('--abom-output <path>', 'v1.2.0+ — Output path for ABOM manifest (default: ./abom.json)')
@@ -77,7 +79,7 @@ program
  */
 async function detectFramework(
   dir: string,
-): Promise<'express' | 'fastapi' | 'django' | 'flask' | 'nestjs' | 'rails' | 'springboot' | null> {
+): Promise<'express' | 'fastapi' | 'django' | 'flask' | 'nestjs' | 'rails' | 'grape' | 'springboot' | null> {
   // v1.1.0: Check for Spring Boot (Java) — pom.xml or build.gradle with
   // spring-boot-starter-web. Check BEFORE Node.js because some projects
   // have both (e.g. Spring backend + React frontend in same repo).
@@ -142,6 +144,26 @@ async function detectFramework(
     }
   }
 
+  // v1.9.0 FIX: Grape was shipped in v1.x but never wired into detection or
+  // dispatch — the scanner was unreachable dead code (`--framework grape`
+  // exited 2, auto-detect never returned it). Wire it in AFTER the rails
+  // checks so Rails apps with a mounted Grape API still use the rails
+  // scanner. (Brutal-test agent 6-a BUG-1, CRITICAL.)
+  if (fs.existsSync(gemfilePath)) {
+    try {
+      const gemfile = fs.readFileSync(gemfilePath, 'utf-8').toLowerCase();
+      if (gemfile.includes("'grape'") || gemfile.includes('"grape"')) {
+        return 'grape';
+      }
+    } catch {
+      // ignore read errors
+    }
+  }
+  if (hasGrapeApi(dir)) {
+    // lib/api/ directory is the Grape convention (api.rb, base.rb, endpoints/)
+    return 'grape';
+  }
+
   const pkgJsonPath = path.join(dir, 'package.json');
   if (fs.existsSync(pkgJsonPath)) {
     try {
@@ -182,13 +204,164 @@ async function detectFramework(
   return null;
 }
 
+/**
+ * v1.9.0: Shared --cloud upload block.
+ *
+ * Used by BOTH the full spec-comparison flow and the no-spec early-exit flow.
+ * Previously, `--cloud` without `--spec` silently skipped the upload (the
+ * early-exit path never reached the upload code) — even though the guide's
+ * own GitHub Action example runs `shadowaudit --dir ./src --cloud` without
+ * a spec. Now the route inventory syncs either way.
+ */
+async function runCloudUpload(
+  config: Config,
+  framework: string,
+  scannedRoutes: Route[],
+  comparisonResult?: ComparisonResult,
+): Promise<void> {
+  const findings = comparisonResult?.findings ?? [];
+  const payload: CloudScanPayload = {
+    timestamp: new Date().toISOString(),
+    tool: 'shadowaudit',
+    version: PKG_VERSION,
+    framework,
+    dir: config.dir || '.',
+    spec: config.spec || null,
+    stats: {
+      total: scannedRoutes.filter(r => r.method !== 'USE').length,
+      documented: comparisonResult?.stats?.documented ?? 0,
+      undocumented: findings.length,
+      critical: findings.filter(f => f.severity === 'CRITICAL').length,
+      high: findings.filter(f => f.severity === 'HIGH').length,
+      info: findings.filter(f => f.severity === 'INFO').length,
+    },
+    findings: findings.map(f => ({
+      severity: f.severity,
+      method: f.route.method,
+      path: f.route.path,
+      file: f.route.file,
+      line: f.route.line,
+      hasAuth: f.route.hasAuth,
+      reason: f.reason,
+    })),
+    scannedRoutes: scannedRoutes.filter(r => r.method !== 'USE').map(r => ({
+      method: r.method,
+      path: r.path,
+      file: r.file,
+      line: r.line,
+      hasAuth: r.hasAuth,
+    })),
+  };
+
+  // v1.5.0: Save the cloud token to ~/.shadowaudit/token so future
+  // non-cloud scans can show the correct dashboard URL in the CTA.
+  const cloudToken = getCloudToken();
+  if (cloudToken) {
+    saveToken(cloudToken);
+  }
+
+  // v1.9.0: suppress ALL human-readable progress lines in machine-readable
+  // modes — a stray "[INFO] Uploading…" after the JSON doc breaks `| jq`.
+  // (Brutal-test agent 6-d bug B2.)
+  const quietMode =
+    config.format === 'json' || config.format === 'markdown' || config.format === 'sarif';
+  if (!quietMode) {
+    logger.info('Uploading scan results to the shadowaudit dashboard…');
+  }
+  const uploadResult = await uploadScan(payload);
+  if (!quietMode) {
+    printUpgradeTrigger(uploadResult);
+  }
+}
+
 async function main(): Promise<void> {
   program.parse(process.argv);
   const options = program.opts();
 
   // v1.1.0: --cloud-login saves the API token and exits (no scan needed)
+  // v1.9.0: bare `--cloud-login` (no value) prints where to get a token
+  // instead of commander's confusing "required argument" error.
   if (options.cloudLogin !== undefined) {
-    setCloudToken(options.cloudLogin);
+    if (options.cloudLogin === true) {
+      const dash = getDashboardUrl();
+      logger.info('Get your shadowaudit API token:');
+      logger.info(`  1. Sign in at ${dash}/auth/login (magic link — no password)`);
+      logger.info('  2. Copy your token from the dashboard');
+      logger.info('  3. Run: shadowaudit --cloud-login <token>');
+      logger.info('');
+      logger.info('Cloud sync is a Pro feature — scanning itself is free forever.');
+      process.exit(0);
+    }
+    // v1.9.0: reject empty/whitespace tokens — they previously "saved"
+    // successfully as a 0-byte file and then contradicted themselves in
+    // --status. (Brutal-test agent 6-d bug B4.)
+    const candidate = String(options.cloudLogin).trim();
+    if (!candidate) {
+      logger.error('--cloud-login requires a token value (got empty/whitespace).');
+      logger.error(`  Get yours at ${getDashboardUrl()}/auth/login, then run: shadowaudit --cloud-login <token>`);
+      process.exit(2);
+    }
+    setCloudToken(candidate);
+    process.exit(0);
+  }
+
+  // v1.9.0: --status shows the cloud account tier (Free/Pro) and exits.
+  // Answers "am I synced? how many scans? what tier am I?" without a scan.
+  if (options.status === true) {
+    const token = getCloudToken();
+    if (!token) {
+      const dash = getDashboardUrl();
+      logger.info('cloud account');
+      logger.info('  No cloud token saved on this machine.');
+      logger.info('');
+      logger.info(`  → Sign in at ${dash}/auth/login and copy your token,`);
+      logger.info('    then run: shadowaudit --cloud-login <token>');
+      process.exit(0);
+    }
+
+    logger.info('Contacting the shadowaudit dashboard…');
+    const result = await whoami();
+
+    if (result.status === 0) {
+      // status 0 = network-level failure (DNS, timeout, offline)
+      logger.warn(`Could not reach the dashboard: ${result.error}`);
+      logger.warn('Check your connection and try again.');
+      process.exit(1);
+    }
+    if (result.status === 404) {
+      logger.warn('Token not recognized — it may have been reset or revoked.');
+      logger.warn(`  → Sign in at ${getDashboardUrl()}/auth/login to get your current token,`);
+      logger.warn('    then run: shadowaudit --cloud-login <token>');
+      process.exit(1);
+    }
+    if (result.status === 401) {
+      logger.warn('Invalid token format. Re-save it with: shadowaudit --cloud-login <token>');
+      process.exit(1);
+    }
+    if (!result.ok) {
+      logger.warn(`Status check failed (HTTP ${result.status}): ${result.error ?? 'unknown error'}`);
+      process.exit(1);
+    }
+
+    // Success — print an aligned account summary.
+    const tierLabel = result.tier === 'pro' ? 'PRO ✓' : 'FREE';
+    const lastSync = result.lastScanAt
+      ? new Date(result.lastScanAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC'
+      : 'never';
+    logger.success('cloud account');
+    const lines: Array<[string, string]> = [
+      ['tier', tierLabel],
+      ['email', result.email ?? '—'],
+      ['scans synced', String(result.scansSynced ?? 0)],
+      ['last sync', lastSync],
+    ];
+    for (const [label, value] of lines) {
+      logger.info(`  ${label.padEnd(14)}${value}`);
+    }
+    if (result.tier !== 'pro') {
+      logger.info('');
+      logger.info(`  → Unlock cloud sync & scan history: ${getDashboardUrl()}/pricing`);
+    }
     process.exit(0);
   }
 
@@ -292,6 +465,21 @@ async function main(): Promise<void> {
   if (options.spec !== undefined) cliFlags.spec = options.spec;
   if (options.format !== undefined) cliFlags.format = options.format;
   if (options.failOn !== undefined) cliFlags.failOn = options.failOn;
+
+  // v1.9.0: validate enum-valued CLI flags and exit 2 on garbage values.
+  // Previously `--fail-on medium` or `--format xml` passed through silently —
+  // `--fail-on medium` even reported "pipeline will FAIL" while exiting 0,
+  // breaking the CI exit-code contract. (Brutal-test agent 6-c bugs #4/#7.)
+  const VALID_CLI_FORMATS = new Set(['table', 'json', 'sarif', 'markdown']);
+  const VALID_CLI_FAIL_ON = new Set(['critical', 'high', 'info']);
+  if (options.format !== undefined && !VALID_CLI_FORMATS.has(options.format)) {
+    logger.error(`Invalid --format '${options.format}'. Valid formats: table, json, sarif, markdown.`);
+    process.exit(2);
+  }
+  if (options.failOn !== undefined && !VALID_CLI_FAIL_ON.has(options.failOn)) {
+    logger.error(`Invalid --fail-on '${options.failOn}'. Valid levels: critical, high, info.`);
+    process.exit(2);
+  }
   // framework is not part of Config — kept separately for the banner.
   // Resolve the actual framework: explicit flag > auto-detection.
   // Auto-detection runs against the --dir flag (or cwd) BEFORE loadConfig
@@ -309,6 +497,7 @@ async function main(): Promise<void> {
     'flask',
     'nestjs',
     'rails',
+    'grape',
     'springboot',
     'spring', // alias for springboot
   ]);
@@ -322,7 +511,7 @@ async function main(): Promise<void> {
       framework = 'unknown';
       frameworkErrorMessage =
         `Invalid framework '${requestedFw}'. Valid frameworks: ` +
-        `express, fastapi, django, flask, nestjs, rails, springboot (alias: spring).`;
+        `express, fastapi, django, flask, nestjs, rails, grape, springboot (alias: spring).`;
     } else {
       // Normalize `spring` alias → `springboot` so the scanner dispatch
       // (`if (fw === 'springboot')`) matches and the right scanner runs.
@@ -354,6 +543,28 @@ async function main(): Promise<void> {
 
   const config: Config = await loadConfig(cliFlags);
 
+  // v1.9.0: validate the scan directory exists — previously a typo'd --dir
+  // (e.g. --dir ./src but the folder is ./app) "scanned" nothing and exited 0,
+  // silently passing CI. (Brutal-test agent 6-e bug #2.)
+  if (config.dir && !fs.existsSync(config.dir)) {
+    logger.error(`Scan directory not found: ${config.dir}`);
+    logger.error('Exit code 2: tool error (directory does not exist)');
+    process.exit(2);
+  }
+  if (config.dir && fs.existsSync(config.dir) && !fs.statSync(config.dir).isDirectory()) {
+    logger.error(`--dir must be a directory, not a file: ${config.dir}`);
+    logger.error('Exit code 2: tool error (--dir expects a directory)');
+    process.exit(2);
+  }
+
+  // v1.9.0: strict --concurrency validation — a non-numeric value previously
+  // fell back to 8 SILENTLY (typo like --concurrency 1O vs 10 went unnoticed).
+  // (Brutal-test agent 6-e bug #3.)
+  if (options.concurrency !== undefined && !/^\d+$/.test(String(options.concurrency))) {
+    logger.error(`Invalid --concurrency '${options.concurrency}'. Must be a positive integer (1-64).`);
+    process.exit(2);
+  }
+
   const showLogo = !isMachineReadable;
 
   // Handle unknown framework (auto-detection failed OR user passed an invalid
@@ -366,7 +577,7 @@ async function main(): Promise<void> {
         logger.error('Exit code 2: tool error (invalid --framework name)');
       } else {
         logger.error(
-          'Could not auto-detect framework. Use --framework express|fastapi|django|flask|nestjs|rails|springboot',
+          'Could not auto-detect framework. Use --framework express|fastapi|django|flask|nestjs|rails|grape|springboot',
         );
         logger.error('Exit code 2: tool error (framework not detected)');
       }
@@ -430,6 +641,11 @@ async function main(): Promise<void> {
       logger.info('Running Rails route scanner...');
       return scanRails(config.dir!, config.ignore!, config.authPatterns!, concurrency);
     }
+    // v1.9.0: Grape dispatch — previously unreachable (see detectFramework note)
+    if (fw === 'grape') {
+      logger.info('Running Grape route scanner...');
+      return scanGrape(config.dir!, config.ignore!, config.authPatterns!, concurrency);
+    }
     if (fw === 'springboot') {
       logger.info('Running Spring Boot route scanner...');
       return scanSpringBoot(config.dir!, config.ignore!, config.authPatterns!, concurrency);
@@ -443,6 +659,64 @@ async function main(): Promise<void> {
   logger.success(
     `Found ${scannedRoutes.length} ${frameworkLabel} routes in ${config.dir} (concurrency: ${concurrency})`,
   );
+
+  // v1.9.0: Shared early-exit helper — runs the pending --cloud upload before
+  // exiting so machine-readable modes (json/markdown/sarif, scan-only,
+  // coverage, reverse, generate-spec) never silently drop the user's paid
+  // sync. Previously only the main comparison path uploaded. (Brutal-test
+  // agent 6-d bug B1.)
+  const earlyExit = async (code: number = 0): Promise<never> => {
+    if (options.cloud === true) {
+      await runCloudUpload(config, framework, scannedRoutes);
+    }
+    process.exit(code);
+  };
+
+  // v1.9.0: Shared ABOM writer — previously ABOM generation lived ONLY at the
+  // end of the main comparison path, so `--abom` combined with --reverse,
+  // --coverage (only), or --generate-spec silently never wrote the manifest
+  // (those paths exit early). Also fixes: raw stack trace on unwritable
+  // --abom-output (now clean error + exit 2) and stdout pollution in quiet
+  // formats. (Brutal-test agent 6-c bugs #6/#8/#9.)
+  const writeAbomIfRequested = (
+    findings: Finding[],
+    documentedRouteList: Array<{ method: string; path: string }> = [],
+  ): void => {
+    if (options.abom !== true) return;
+    try {
+      const documentedPaths = new Set<string>();
+      // v1.9.0: method-aware documented matching — GET /x is NOT documented
+      // just because POST /x is in the spec. (Brutal-test agent 6-c bug #1.)
+      const documentedMethodPaths = new Set<string>();
+      for (const dr of documentedRouteList) {
+        documentedPaths.add(dr.path);
+        documentedMethodPaths.add(`${dr.method.toUpperCase()} ${dr.path}`);
+      }
+      const manifest = generateABOM(scannedRoutes, findings, {
+        framework,
+        directory: config.dir || '.',
+        specFile: config.spec || null,
+        toolVersion: PKG_VERSION,
+        documentedPaths,
+        documentedMethodPaths,
+      });
+      const signedManifest = options.abomSign
+        ? signABOM(manifest, options.abomSign)
+        : manifest;
+      const outputPath = options.abomOutput || './abom.json';
+      fs.writeFileSync(outputPath, JSON.stringify(signedManifest, null, 2));
+      if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
+        console.log(formatABOMSummary(signedManifest));
+        logger.success(`ABOM manifest written to ${outputPath}`);
+      }
+      // Quiet formats: file written, nothing printed (no stdout pollution).
+    } catch (err) {
+      logger.error(`Could not write ABOM manifest: ${err instanceof Error ? err.message : String(err)}`);
+      logger.error('Exit code 2: tool error (ABOM output failed)');
+      process.exit(2);
+    }
+  };
+
   scannedRoutes.forEach((r) => {
     // v1.7.0: Show the same 5-status auth label as the table formatter.
     let authTag: string;
@@ -473,16 +747,26 @@ async function main(): Promise<void> {
     }
   }
 
+  // v1.9.0: --coverage scores the spec itself, so it is meaningless without
+  // one. Previously it silently no-op'd (exit 0, no report, no error).
+  // (Brutal-test agent 6-c bug #10.)
+  if (options.coverage && !config.spec) {
+    logger.error('--coverage requires --spec (it scores the OpenAPI spec itself).');
+    process.exit(2);
+  }
+
   // v0.4.0: Auto-spec generation — generate OpenAPI spec from scanned routes
   // v0.5.1: Fix BUG 1 — restore console.log before outputting spec JSON
   // so log lines go to stderr and only the spec goes to stdout.
   if (options.generateSpec) {
     logger.info('Generating OpenAPI spec from scanned routes...');
     const spec = generateSpec(scannedRoutes, 'shadowaudit Generated API', PKG_VERSION);
+    // v1.9.0: --abom + --generate-spec previously never wrote the ABOM
+    writeAbomIfRequested([]);
     // Restore console.log so spec JSON goes to real stdout
     console.log = origConsoleLog;
     console.log(spec);
-    process.exit(0);
+    await earlyExit(0);
   }
 
   // v0.6.1: Fix BUG 1 — check --diff requires --spec BEFORE the !config.spec
@@ -509,7 +793,11 @@ async function main(): Promise<void> {
       // v1.5.0: Print the CTA block before exiting so users see the dashboard link
       // even when they run without --spec.
       // (We're in the else-branch where format is not json/markdown, so CTA is safe.)
-      if (options.cloud !== true) {
+      // v1.9.0: --cloud now uploads even without --spec (previously silently
+      // skipped — the guide's `--dir ./src --cloud` example never synced).
+      if (options.cloud === true) {
+        await runCloudUpload(config, framework, scannedRoutes);
+      } else {
         printCloudCTA(getStoredToken());
       }
       // v1.5.0: --share works even without --spec (findings will be empty,
@@ -527,6 +815,7 @@ async function main(): Promise<void> {
         const shareResult = await createShareReport(sharePayload);
         printShareResult(shareResult);
       }
+      // (--cloud already uploaded above if requested)
       process.exit(0);
     }
   }
@@ -649,7 +938,7 @@ async function main(): Promise<void> {
         scannedRoutes: scannedRoutes.filter(r => r.method !== 'USE'),
       };
       console.log(JSON.stringify(scanOutput, null, 2));
-      if (!options.abom) process.exit(0);
+      if (!options.abom) await earlyExit(0);
     } else if (config.format === 'markdown') {
       console.log = origConsoleLog;
       const lines: string[] = [];
@@ -666,7 +955,7 @@ async function main(): Promise<void> {
         lines.push(`\n*...and ${scannedRoutes.length - 50} more routes*`);
       }
       console.log(lines.join('\n'));
-      if (!options.abom) process.exit(0);
+      if (!options.abom) await earlyExit(0);
     } else {
       // Table format — show route list
       logger.info('');
@@ -701,7 +990,7 @@ async function main(): Promise<void> {
 
       // v1.2.2: Don't exit if --abom is set — let the code flow to ABOM generation
       if (!options.abom) {
-        process.exit(0);
+        await earlyExit(0);
       }
     }
   }
@@ -719,6 +1008,16 @@ async function main(): Promise<void> {
       console.log('═'.repeat(60));
       console.log(`  ↻ Re-scan at ${new Date().toLocaleTimeString()} (watch mode)`);
       console.log('═'.repeat(60));
+    }
+
+    // v1.9.0: without a spec there is nothing to compare — previously this
+    // called parseSpec(undefined), warned "Spec file not found: undefined",
+    // flagged every route as a phantom CRITICAL finding (exit 1), and in json
+    // mode printed a SECOND concatenated JSON document after the scan-only
+    // one. (Brutal-test agent 6-c bug #5.) Callers that reach here without a
+    // spec have already printed their scan-only output.
+    if (!config.spec) {
+      return 0;
     }
 
     // Reload spec on every watch iteration — the user may have edited it
@@ -755,17 +1054,24 @@ async function main(): Promise<void> {
       console.log('');
 
       // If --coverage is combined with --format json, also output the coverage object
+      // v1.9.0 FIX: restore console.log JUST for the JSON — previously the
+      // redirect (stderr) was still active, so `--coverage --format json`
+      // produced EMPTY stdout while the JSON went to stderr.
+      // (Brutal-test agent 6-c bug #2.)
       if (config.format === 'json') {
         const coverageOutput = JSON.stringify({ specCoverage: coverage }, null, 2);
+        console.log = origConsoleLog;
         console.log(coverageOutput);
       }
 
       // If only --coverage was requested (no --reverse, no normal scan), exit
       if (options.coverage && !options.reverse && !options.diff) {
+        // v1.9.0: --abom + --coverage previously never wrote the ABOM
+        writeAbomIfRequested([], documentedRoutes);
         if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
           console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
         }
-        process.exit(0);
+        await earlyExit(0);
       }
     }
 
@@ -817,7 +1123,9 @@ async function main(): Promise<void> {
         console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
       }
 
-      process.exit(reverseResult.deadSpecEntries.length > 0 ? 1 : 0);
+      // v1.9.0: --abom + --reverse previously never wrote the ABOM
+      writeAbomIfRequested([], documentedRoutes);
+      await earlyExit(reverseResult.deadSpecEntries.length > 0 ? 1 : 0);
     }
 
     result = compareRoutes(routes, documentedRoutes, {
@@ -1050,39 +1358,13 @@ async function main(): Promise<void> {
   }
 
   // v1.2.0: ABOM (API Bill of Materials) generation
+  // v1.9.0: moved into the shared writeAbomIfRequested helper (also used by
+  // the reverse/coverage/generate-spec early-exit paths so --abom composes
+  // with every mode).
   if (options.abom === true) {
     const scanResult = result as ComparisonResult | undefined;
     const findings = scanResult?.findings ?? [];
-
-    const documentedPaths = new Set<string>();
-    if (scanResult?.documentedRoutes) {
-      for (const dr of scanResult.documentedRoutes) {
-        documentedPaths.add(dr.path);
-      }
-    }
-
-    const manifest = generateABOM(scannedRoutes, findings, {
-      framework,
-      directory: config.dir || '.',
-      specFile: config.spec || null,
-      toolVersion: PKG_VERSION,
-      documentedPaths,
-    });
-
-    const signedManifest = options.abomSign
-      ? signABOM(manifest, options.abomSign)
-      : manifest;
-
-    const outputPath = options.abomOutput || './abom.json';
-    fs.writeFileSync(outputPath, JSON.stringify(signedManifest, null, 2));
-
-    if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
-      console.log(formatABOMSummary(signedManifest));
-      logger.success(`ABOM manifest written to ${outputPath}`);
-    } else {
-      // In machine-readable mode, still write the file but don't print summary
-      logger.info(`ABOM manifest written to ${outputPath}`);
-    }
+    writeAbomIfRequested(findings, scanResult?.documentedRoutes ?? []);
   }
 
   // v1.1.0: Cloud upload + upgrade trigger
@@ -1092,52 +1374,7 @@ async function main(): Promise<void> {
     // Use 'as' to bypass TS control-flow narrowing (result may be assigned
     // in a conditional block above, but TS incorrectly narrows to 'never')
     const scanResult = result as ComparisonResult | undefined;
-    const findings = scanResult?.findings ?? [];
-    const payload: CloudScanPayload = {
-      timestamp: new Date().toISOString(),
-      tool: 'shadowaudit',
-      version: PKG_VERSION,
-      framework,
-      dir: config.dir || '.',
-      spec: config.spec || null,
-      stats: {
-        total: scannedRoutes.filter(r => r.method !== 'USE').length,
-        documented: scanResult?.stats?.documented ?? 0,
-        undocumented: findings.length,
-        critical: findings.filter(f => f.severity === 'CRITICAL').length,
-        high: findings.filter(f => f.severity === 'HIGH').length,
-        info: findings.filter(f => f.severity === 'INFO').length,
-      },
-      findings: findings.map(f => ({
-        severity: f.severity,
-        method: f.route.method,
-        path: f.route.path,
-        file: f.route.file,
-        line: f.route.line,
-        hasAuth: f.route.hasAuth,
-        reason: f.reason,
-      })),
-      scannedRoutes: scannedRoutes.filter(r => r.method !== 'USE').map(r => ({
-        method: r.method,
-        path: r.path,
-        file: r.file,
-        line: r.line,
-        hasAuth: r.hasAuth,
-      })),
-    };
-
-    // v1.5.0: Save the cloud token to ~/.shadowaudit/token so future
-    // non-cloud scans can show the correct dashboard URL in the CTA.
-    const cloudToken = getCloudToken();
-    if (cloudToken) {
-      saveToken(cloudToken);
-    }
-
-    logger.info('Uploading scan results to shadowaudit.dev...');
-    const uploadResult = await uploadScan(payload);
-    if (config.format !== 'json' && config.format !== 'markdown' && config.format !== 'sarif') {
-      printUpgradeTrigger(uploadResult);
-    }
+    await runCloudUpload(config, framework, scannedRoutes, scanResult);
   } else {
     // v1.5.0: Even without --cloud, print the CTA block with the dashboard URL
     // and badge markdown so users know where to view their results.

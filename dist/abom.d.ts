@@ -104,6 +104,13 @@ export declare function generateABOM(routes: Route[], findings: Finding[], optio
     specFile: string | null;
     toolVersion: string;
     documentedPaths?: Set<string>;
+    /**
+     * v1.9.0: method-aware documented keys ("METHOD /path"). When provided,
+     * documented status is decided by METHOD+PATH — previously a path-only
+     * match marked GET /x documented just because POST /x was in the spec,
+     * understating its risk score. (Brutal-test agent 6-c bug #1.)
+     */
+    documentedMethodPaths?: Set<string>;
 }): ABOMManifest;
 /**
  * Sign an ABOM manifest with an ed25519 key.
