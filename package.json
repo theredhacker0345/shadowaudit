@@ -1,7 +1,7 @@
 {
   "name": "shadowaudit",
   "version": "1.9.0",
-  "description": "Static API security scanner — detects undocumented and unauthenticated Express.js routes before they reach production",
+  "description": "Static API security scanner — finds undocumented & unauthenticated routes across 8 frameworks (Express, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot). Maps to OWASP API Top 10.",
   "main": "dist/index.js",
   "bin": {
     "shadowaudit": "dist/index.js"
@@ -33,11 +33,20 @@
     "openapi",
     "swagger",
     "express",
+    "fastapi",
+    "django",
+    "flask",
+    "nestjs",
+    "rails",
+    "spring-boot",
     "static-analysis",
     "ast",
     "sarif",
+    "sbom",
+    "abom",
     "github-action",
-    "gitlab-ci"
+    "gitlab-ci",
+    "owasp"
   ],
   "author": {
     "name": "Ubaid ur Rehman",
