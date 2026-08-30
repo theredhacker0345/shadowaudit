@@ -14,7 +14,7 @@ const BASE_OPTS = {
   documentedPaths: new Set<string>(),
 };
 
-const CLI = 'node /home/z/my-project/shadowaudit/dist/index.js';
+const CLI = `node "${path.resolve(__dirname, '../dist/index.js')}"`;
 
 function tmpFile(content: string): string {
   const f = path.join(os.tmpdir(), `abom-test-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);

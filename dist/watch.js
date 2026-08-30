@@ -90,7 +90,8 @@ function shouldWatchFile(absPath) {
     const ext = path.extname(absPath).toLowerCase();
     if (!WATCHED_EXTENSIONS.has(ext))
         return false;
-    const segments = absPath.split(path.sep);
+    const normalizedPath = absPath.replace(/\\/g, '/');
+    const segments = normalizedPath.split('/');
     for (const seg of segments) {
         if (isHiddenSegment(seg))
             return false;

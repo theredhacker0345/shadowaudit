@@ -34,7 +34,8 @@ describe('v1.9.1 ancestor-aware framework auto-detection', () => {
   }
 
   function runCLI(args: string, cwd: string): { stdout: string; stderr: string; exitCode: number } {
-    const result = spawnSync(`node /home/z/my-project/shadowaudit/dist/index.js ${args}`, {
+    const distPath = path.resolve(__dirname, '../dist/index.js');
+    const result = spawnSync(`node "${distPath}" ${args}`, {
       cwd,
       encoding: 'utf-8',
       timeout: 30000,

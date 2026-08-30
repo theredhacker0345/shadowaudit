@@ -227,7 +227,11 @@ Check your tier anytime with `shadowaudit --status`. Manage billing or upgrade a
 
 ---
 
-## What's New
+### v2.0.0 — Major Stabilization Release (Build, Allowlist & Framework Resolution)
+
+- **Consolidated Build & Core Engine Stabilization**: Resolved duplicate route matching utilities, fixed TypeScript syntax and compilation errors across all modules, and fully restored build stability.
+- **Allowlist Wildcard & Type Hardening**: Fixed crash (`TypeError: pattern.endsWith is not a function`) when handling non-string allowlist patterns and enhanced wildcard prefix (`/*`) and mid-path pattern matching.
+- **Ancestor-Aware Auto-Detection**: Restored reliable framework auto-detection for standard repository layouts where source code is located in subdirectories (`./src`).
 
 ### v1.9.1 — Fixed the README quickstart (ancestor-aware framework detection)
 

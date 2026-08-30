@@ -27,8 +27,10 @@ describe('v1.0.1 hardening: exit codes + spec validation', () => {
   }
 
   function runCLI(args: string, cwd?: string): { stdout: string; stderr: string; exitCode: number } {
-    const result = spawnSync(`node /home/z/my-project/shadowaudit/dist/index.js ${args}`, {
-      cwd: cwd || '/home/z/my-project/shadowaudit',
+    const distPath = path.resolve(__dirname, '../dist/index.js');
+    const projectRoot = path.resolve(__dirname, '..');
+    const result = spawnSync(`node "${distPath}" ${args}`, {
+      cwd: cwd || projectRoot,
       encoding: 'utf-8',
       timeout: 30000,
       shell: true,
