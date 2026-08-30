@@ -1,0 +1,13 @@
+const fs = require('fs');
+let s = fs.readFileSync('src/index.ts', 'utf8');
+s = s.replace(/function matchesAllowlist\(routePath: string\): boolean \{[\s\S]*?return false;
+  \}/, 
+'function matchesAllowlist(routePath: string): boolean {
+    if (allowlistPatterns.length === 0) return false;
+    for (const pattern of allowlistPatterns) {
+      if (routeMatchesPattern(pattern, routePath)) return true;
+    }
+    return false;
+  }');
+fs.writeFileSync('src/index.ts', s);
+console.log('done');
