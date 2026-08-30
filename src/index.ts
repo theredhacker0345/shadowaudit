@@ -897,18 +897,52 @@ async function main(): Promise<void> {
     ? options.ignorePaths.split(',').map((p: string) => p.trim()).filter(Boolean)
     : [];
 
+  const escapeRegex = (s: string): string => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+
+  /**
+   * Safely matches a route path against an allowlist / ignore pattern.
+   *
+   * v1.9.2 FIX: previously called `pattern.endsWith('/*')` directly, which
+   * throws `TypeError: pattern.endsWith is not a function` when the pattern
+   * is anything other than a string (e.g. an object like
+   * `{ "path": "/api/debug/*" }`, a RegExp, or a number). Now we guard the
+   * type and also support mid-string wildcards (`/api/*/debug`).
+   */
+  function routeMatchesPattern(pattern: unknown, routePath: string): boolean {
+    // Tolerate non-string entries gracefully instead of crashing.
+    if (typeof pattern !== 'string') {
+      if (pattern && typeof pattern === 'object') {
+        const obj = pattern as Record<string, unknown>;
+        const candidate =
+          typeof obj.path === 'string' ? obj.path :
+          typeof obj.pattern === 'string' ? obj.pattern : null;
+        if (candidate) return routeMatchesPattern(candidate, routePath);
+      }
+      return false;
+    }
+    if (pattern === '*') return true; // universal escape hatch
+    // Suffix wildcard: /internal/* matches /internal and /internal/anything
+    if (pattern.endsWith('/*')) {
+      const prefix = pattern.slice(0, -2);
+      if (prefix === '') return true; // "/*" matches everything
+      if (routePath === prefix || routePath.startsWith(prefix + '/')) return true;
+      return false;
+    }
+    // Generic glob wildcard support (e.g. /api/*/debug, /api/**/x)
+    if (pattern.includes('*')) {
+      const re = new RegExp(
+        '^' + pattern.split('*').map(escapeRegex).join('.*') + '$',
+      );
+      return re.test(routePath);
+    }
+    // Exact match
+    return routePath === pattern;
+  }
+
   function shouldIgnoreRoute(routePath: string): boolean {
     if (ignorePaths.length === 0) return false;
     for (const pattern of ignorePaths) {
-      if (pattern === '*') return true; // universal escape hatch
-      if (pattern.endsWith('/*')) {
-        // Prefix wildcard: /internal/* matches /internal/anything
-        const prefix = pattern.slice(0, -2);
-        if (routePath === prefix || routePath.startsWith(prefix + '/')) return true;
-      } else {
-        // Exact match (after normalizing both sides)
-        if (routePath === pattern) return true;
-      }
+      if (routeMatchesPattern(pattern, routePath)) return true;
     }
     return false;
   }
