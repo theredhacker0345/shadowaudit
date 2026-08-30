@@ -1015,6 +1015,103 @@ async function main(): Promise<void> {
         },
         scannedRoutes: scannedRoutes.filter(r => r.method !== 'USE'),
       };
+
+const escapeRegex = (s: string): string => s.replace(/[.+?^${}()|[\\\]\\]/g, '\\$&');
+/**
+ * Safely matches a route path against an allowlist / ignore pattern.
+ */
+function routeMatchesPattern(pattern: unknown, routePath: string): boolean {
+  if (typeof pattern !== 'string') {
+    if (pattern && typeof pattern === 'object') {
+      const obj = pattern as Record<string, unknown>;
+      const candidate = typeof obj.path === 'string' ? obj.path : typeof obj.pattern === 'string' ? obj.pattern : null;
+      if (candidate) return routeMatchesPattern(candidate, routePath);
+    }
+    return false;
+  }
+  if (pattern === '*') return true;
+  if (pattern.endsWith('/*')) {
+    const prefix = pattern.slice(0, -2);
+    if (prefix === '') return true;
+    if (routePath === prefix || routePath.startsWith(prefix + '/')) return true;
+    return false;
+  }
+  if (pattern.includes('*')) {
+    const re = new RegExp('^' + pattern.split('*').map(escapeRegex).join('.*') + '$');
+    return re.test(routePath);
+  }
+  return routePath === pattern;
+}
+function shouldIgnoreRoute(routePath: string): boolean {
+  if (ignorePaths.length === 0) return false;
+  for (const pattern of ignorePaths) {
+    if (routeMatchesPattern(pattern, routePath)) return true;
+  }
+  return false;
+}
+
+  // Apply filter to scanned routes
+  if (ignorePaths.length > 0) {
+    const before = scannedRoutes.length;
+    scannedRoutes = scannedRoutes.filter((r) => !shouldIgnoreRoute(r.path));
+    if (scannedRoutes.length < before) {
+      logger.info(`--ignore-paths: filtered ${before - scannedRoutes.length} route(s)`);
+    }
+  }
+
+  // v1.0.4: --allowlist — load public route patterns from JSON file
+  // Routes matching allowlist patterns are downgraded from CRITICAL → INFO
+  // Format: { "public_routes": ["/health", "/.well-known/*", "/oauth/*"] }
+  let allowlistPatterns: string[] = [];
+  if (options.allowlist) {
+    try {
+      const allowlistContent = fs.readFileSync(options.allowlist, 'utf-8');
+      const allowlistData = JSON.parse(allowlistContent);
+      if (Array.isArray(allowlistData.public_routes)) {
+        allowlistPatterns = allowlistData.public_routes;
+        logger.info(`--allowlist: loaded ${allowlistPatterns.length} public route patterns from ${options.allowlist}`);
+      } else {
+        logger.warn(`--allowlist: no "public_routes" array found in ${options.allowlist}`);
+      }
+    } catch (err: unknown) {
+      logger.warn(`--allowlist: could not load ${options.allowlist}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  function matchesAllowlist(routePath: string): boolean {
+  if (allowlistPatterns.length === 0) return false;
+  for (const pattern of allowlistPatterns) {
+    if (routeMatchesPattern(pattern, routePath)) return true;
+  }
+  return false;
+}
+
+  // v0.7.0: --watch requires --spec to be meaningful (without a spec there
+  // is nothing to compare against). We also disallow --watch with --generate-spec
+  // (the spec output goes to stdout once and exits — it can't stream) and
+  // with json/sarif formats (impossible to read in a streaming log).
+  // (Note: these checks already ran above — this block is preserved as
+  // a defensive no-op marker for git blame clarity.)
+
+  // v1.0.5: If no spec but --format json/markdown is requested, output routes only
+  if (!config.spec && !options.watch && !options.generateSpec) {
+    if (config.format === 'json') {
+      // Output scanned routes as JSON (scan-only mode)
+      console.log = origConsoleLog;
+      const scanOutput = {
+        scanMeta: {
+          tool: 'shadowaudit',
+          version: PKG_VERSION,
+          timestamp: new Date().toISOString(),
+          framework,
+          stats: {
+            total: scannedRoutes.filter(r => r.method !== 'USE').length,
+            authDetected: scannedRoutes.filter(r => r.hasAuth).length,
+            noAuth: scannedRoutes.filter(r => !r.hasAuth && r.method !== 'USE').length,
+          },
+        },
+        scannedRoutes: scannedRoutes.filter(r => r.method !== 'USE'),
+      };
       console.log(JSON.stringify(scanOutput, null, 2));
       if (!options.abom) await earlyExit(0);
     } else if (config.format === 'markdown') {
