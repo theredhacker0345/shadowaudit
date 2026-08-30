@@ -86,9 +86,8 @@ program
     .option('--status', 'v1.9.0+ — Show your cloud account tier (Free/Pro) and sync status, then exit')
     .option('--abom', 'v1.2.0+ — Generate API Bill of Materials (ABOM) manifest')
     .option('--abom-sign <key>', 'v1.2.0+ — Sign the ABOM with an ed25519 private key file')
-    .option('--abom-output <path>', 'v1.2.0+ — Output path for ABOM manifest (default: ./abom.json)');
-program.option('--output <file>', 'Write generated OpenAPI spec to a file (used with --generate-spec)');
-option('--abom-diff <paths>', 'v1.4.0+ — Diff two ABOM files (comma-separated: old.json,new.json)')
+    .option('--abom-output <path>', 'v1.2.0+ — Output path for ABOM manifest (default: ./abom.json)')
+    .option('--abom-diff <paths>', 'v1.4.0+ — Diff two ABOM files (comma-separated: old.json,new.json)')
     .option('--share', 'v1.5.0+ — Create a shareable read-only report link (expires in 7 days)');
 /**
  * Auto-detects the web framework of a project by inspecting dependency
@@ -796,15 +795,11 @@ async function main() {
     if (options.generateSpec) {
         logger_1.logger.info('Generating OpenAPI spec from scanned routes...');
         const spec = (0, spec_2.generateSpec)(scannedRoutes, 'shadowaudit Generated API', package_json_1.version);
+        // v1.9.0: --abom + --generate-spec previously never wrote the ABOM
         writeAbomIfRequested([]);
+        // Restore console.log so spec JSON goes to real stdout
         console.log = origConsoleLog;
-        if (options.output) {
-            fs.writeFileSync(options.output, spec);
-            logger_1.logger.info('OpenAPI spec written to ' + options.output);
-        }
-        else {
-            console.log(spec);
-        }
+        console.log(spec);
         await earlyExit(0);
     }
     // v0.6.1: Fix BUG 1 — check --diff requires --spec BEFORE the !config.spec
@@ -884,108 +879,18 @@ async function main() {
     const ignorePaths = options.ignorePaths
         ? options.ignorePaths.split(',').map((p) => p.trim()).filter(Boolean)
         : [];
-    function shouldIgnoreRoute(routePath) {
-        if (ignorePaths.length === 0)
-            return false;
-        for (const pattern of ignorePaths) {
-            if (pattern === '*')
-                return true; // universal escape hatch
-            if (pattern.endsWith('/*')) {
-                // Prefix wildcard: /internal/* matches /internal/anything
-                const prefix = pattern.slice(0, -2);
-                if (routePath === prefix || routePath.startsWith(prefix + '/'))
-                    return true;
-            }
-            else {
-                // Exact match (after normalizing both sides)
-                if (routePath === pattern)
-                    return true;
-            }
-        }
-        return false;
-    }
-    // Apply filter to scanned routes
-    if (ignorePaths.length > 0) {
-        const before = scannedRoutes.length;
-        scannedRoutes = scannedRoutes.filter((r) => !shouldIgnoreRoute(r.path));
-        if (scannedRoutes.length < before) {
-            logger_1.logger.info(`--ignore-paths: filtered ${before - scannedRoutes.length} route(s)`);
-        }
-    }
-    // v1.0.4: --allowlist — load public route patterns from JSON file
-    // Routes matching allowlist patterns are downgraded from CRITICAL → INFO
-    // Format: { "public_routes": ["/health", "/.well-known/*", "/oauth/*"] }
-    let allowlistPatterns = [];
-    if (options.allowlist) {
-        try {
-            const allowlistContent = fs.readFileSync(options.allowlist, 'utf-8');
-            const allowlistData = JSON.parse(allowlistContent);
-            if (Array.isArray(allowlistData.public_routes)) {
-                allowlistPatterns = allowlistData.public_routes;
-                logger_1.logger.info(`--allowlist: loaded ${allowlistPatterns.length} public route patterns from ${options.allowlist}`);
-            }
-            else {
-                logger_1.logger.warn(`--allowlist: no "public_routes" array found in ${options.allowlist}`);
-            }
-        }
-        catch (err) {
-            logger_1.logger.warn(`--allowlist: could not load ${options.allowlist}: ${err instanceof Error ? err.message : String(err)}`);
-        }
-    }
-    function matchesAllowlist(routePath) {
-        if (allowlistPatterns.length === 0)
-            return false;
-        for (const pattern of allowlistPatterns) {
-            if (pattern === '*')
-                return true;
-            if (pattern.endsWith('/*')) {
-                const prefix = pattern.slice(0, -2);
-                if (routePath === prefix || routePath.startsWith(prefix + '/'))
-                    return true;
-            }
-            else {
-                if (routePath === pattern)
-                    return true;
-            }
-        }
-        return false;
-    }
-    // v0.7.0: --watch requires --spec to be meaningful (without a spec there
-    // is nothing to compare against). We also disallow --watch with --generate-spec
-    // (the spec output goes to stdout once and exits — it can't stream) and
-    // with json/sarif formats (impossible to read in a streaming log).
-    // (Note: these checks already ran above — this block is preserved as
-    // a defensive no-op marker for git blame clarity.)
-    // v1.0.5: If no spec but --format json/markdown is requested, output routes only
-    if (!config.spec && !options.watch && !options.generateSpec) {
-        if (config.format === 'json') {
-            // Output scanned routes as JSON (scan-only mode)
-            console.log = origConsoleLog;
-            const scanOutput = {
-                scanMeta: {
-                    tool: 'shadowaudit',
-                    version: package_json_1.version,
-                    timestamp: new Date().toISOString(),
-                    framework,
-                    stats: {
-                        total: scannedRoutes.filter(r => r.method !== 'USE').length,
-                        authDetected: scannedRoutes.filter(r => r.hasAuth).length,
-                        noAuth: scannedRoutes.filter(r => !r.hasAuth && r.method !== 'USE').length,
-                    },
-                },
-                scannedRoutes: scannedRoutes.filter(r => r.method !== 'USE'),
-            };
-            const escapeRegex = (s) => s.replace(/[.+?^${}()|[\\\]\\]/g, '\\$&');
-            /**
-             * Safely matches a route path against an allowlist / ignore pattern.
-             *
-             * v1.9.2 FIX: previously called `pattern.endsWith('/*')` directly, which
-             * throws `TypeError: pattern.endsWith is not a function` when the pattern
-             * is anything other than a string (e.g. an object like
-             * `{ "path": "/api/debug/*" }`, a RegExp, or a number). Now we guard the
-             * type and also support mid-string wildcards (`/api/*/ debug `).
+    const escapeRegex = (s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+    /**
+     * Safely matches a route path against an allowlist / ignore pattern.
+     *
+     * v1.9.2 FIX: previously called `pattern.endsWith('/*')` directly, which
+     * throws `TypeError: pattern.endsWith is not a function` when the pattern
+     * is anything other than a string (e.g. an object like
+     * `{ "path": "/api/debug/*" }`, a RegExp, or a number). Now we guard the
+     * type and also support mid-string wildcards (`/api/*/ debug `).
    */
   function routeMatchesPattern(pattern: unknown, routePath: string): boolean {
+    // Tolerate non-string entries gracefully instead of crashing.
     if (typeof pattern !== 'string') {
       if (pattern && typeof pattern === 'object') {
         const obj = pattern as Record<string, unknown>;
@@ -996,22 +901,319 @@ async function main() {
       }
       return false;
     }
-    if (pattern === '*') return true;
+    if (pattern === '*') return true; // universal escape hatch
+    // Suffix wildcard: /internal/* matches /internal and /internal/anything
     if (pattern.endsWith('/*')) {
       const prefix = pattern.slice(0, -2);
-      if (prefix === '') return true;
+      if (prefix === '') return true; // "/*" matches everything
       if (routePath === prefix || routePath.startsWith(prefix + '/')) return true;
       return false;
     }
+    // Generic glob wildcard support (e.g. /api/*/debug, /api/**/x)
     if (pattern.includes('*')) {
       const re = new RegExp(
         '^' + pattern.split('*').map(escapeRegex).join('.*') + '$',
       );
       return re.test(routePath);
     }
+    // Exact match
     return routePath === pattern;
   }
 
+  function shouldIgnoreRoute(routePath: string): boolean {
+    if (ignorePaths.length === 0) return false;
+    for (const pattern of ignorePaths) {
+      if (routeMatchesPattern(pattern, routePath)) return true;
+    }
+    return false;
+  }
+
+  // Apply filter to scanned routes
+  if (ignorePaths.length > 0) {
+    const before = scannedRoutes.length;
+    scannedRoutes = scannedRoutes.filter((r) => !shouldIgnoreRoute(r.path));
+    if (scannedRoutes.length < before) {
+      logger.info(`--;
+    ignore - paths;
+    filtered;
+    $;
+    {
+        before - scannedRoutes.length;
+    }
+    route(s) `);
+    }
+  }
+
+  // v1.0.4: --allowlist — load public route patterns from JSON file
+  // Routes matching allowlist patterns are downgraded from CRITICAL → INFO
+  // Format: { "public_routes": ["/health", "/.well-known/*", "/oauth/*"] }
+  let allowlistPatterns: string[] = [];
+  if (options.allowlist) {
+    try {
+      const allowlistContent = fs.readFileSync(options.allowlist, 'utf-8');
+      const allowlistData = JSON.parse(allowlistContent);
+      if (Array.isArray(allowlistData.public_routes)) {
+        allowlistPatterns = allowlistData.public_routes;
+        logger.info(`--;
+    allowlist: loaded;
+    $;
+    {
+        allowlistPatterns.length;
+    }
+    route;
+    patterns;
+    from;
+    $;
+    {
+        options.allowlist;
+    }
+    `);
+      } else {
+        logger.warn(`--;
+    allowlist: no;
+    "public_routes";
+    array;
+    found in $;
+    {
+        options.allowlist;
+    }
+    `);
+      }
+    } catch (err: unknown) {
+      logger.warn(`--;
+    allowlist: could;
+    not;
+    load;
+    $;
+    {
+        options.allowlist;
+    }
+    $;
+    {
+        err instanceof Error ? err.message : String(err);
+    }
+    `);
+    }
+  }
+
+  function matchesAllowlist(routePath: string): boolean {
+    if (allowlistPatterns.length === 0) return false;
+    for (const pattern of allowlistPatterns) {
+      if (pattern === '*') return true;
+      if (pattern.endsWith('/*')) {
+        const prefix = pattern.slice(0, -2);
+        if (routePath === prefix || routePath.startsWith(prefix + '/')) return true;
+      } else {
+        if (routePath === pattern) return true;
+      }
+    }
+    return false;
+  }
+
+  // v0.7.0: --watch requires --spec to be meaningful (without a spec there
+  // is nothing to compare against). We also disallow --watch with --generate-spec
+  // (the spec output goes to stdout once and exits — it can't stream) and
+  // with json/sarif formats (impossible to read in a streaming log).
+  // (Note: these checks already ran above — this block is preserved as
+  // a defensive no-op marker for git blame clarity.)
+
+  // v1.0.5: If no spec but --format json/markdown is requested, output routes only
+  if (!config.spec && !options.watch && !options.generateSpec) {
+    if (config.format === 'json') {
+      // Output scanned routes as JSON (scan-only mode)
+      console.log = origConsoleLog;
+      const scanOutput = {
+        scanMeta: {
+          tool: 'shadowaudit',
+          version: PKG_VERSION,
+          timestamp: new Date().toISOString(),
+          framework,
+          stats: {
+            total: scannedRoutes.filter(r => r.method !== 'USE').length,
+            authDetected: scannedRoutes.filter(r => r.hasAuth).length,
+            noAuth: scannedRoutes.filter(r => !r.hasAuth && r.method !== 'USE').length,
+          },
+        },
+        scannedRoutes: scannedRoutes.filter(r => r.method !== 'USE'),
+      };
+
+
+
+  const escapeRegex = (s: string): string => s.replace(/[.+?^${}()|[\\]\]/g, "\\$&");
+
+  /**
+   * Safely matches a route path against an allowlist / ignore pattern.
+   *
+   * v1.9.2 FIX: previously called  directly, which
+   * throws  when the pattern
+   * is anything other than a string (e.g. an object like
+   * , a RegExp, or a number). Now we guard the
+   * type and also support mid-string wildcards ().
+   */
+  function routeMatchesPattern(pattern: unknown, routePath: string): boolean {
+    if (typeof pattern !== "string") {
+      if (pattern && typeof pattern === "object") {
+        const obj = pattern as Record<string, unknown>;
+        const candidate =
+          typeof obj.path === "string" ? obj.path :
+          typeof obj.pattern === "string" ? obj.pattern : null;
+        if (candidate) return routeMatchesPattern(candidate, routePath);
+      }
+      return false;
+    }
+    if (pattern === "*") return true;
+    if (pattern.endsWith("/*")) {
+      const prefix = pattern.slice(0, -2);
+      if (prefix === "") return true;
+      if (routePath === prefix || routePath.startsWith(prefix + "/")) return true;
+      return false;
+    }
+    if (pattern.includes("*")) {
+      const re = new RegExp(
+        "^" + pattern.split("*").map(escapeRegex).join(".*") + "$",
+      );
+      return re.test(routePath);
+    }
+    return routePath === pattern;
+  }
+
+
+const escapeRegex = (s: string): string => s.replace(/[.+?^${}()|[\\\]\\]/g, '\\$&');
+/**
+ * Safely matches a route path against an allowlist / ignore pattern.
+ */
+function routeMatchesPattern(pattern: unknown, routePath: string): boolean {
+  if (typeof pattern !== 'string') {
+    if (pattern && typeof pattern === 'object') {
+      const obj = pattern as Record<string, unknown>;
+      const candidate = typeof obj.path === 'string' ? obj.path : typeof obj.pattern === 'string' ? obj.pattern : null;
+      if (candidate) return routeMatchesPattern(candidate, routePath);
+    }
+    return false;
+  }
+  if (pattern === '*') return true;
+  if (pattern.endsWith('/*')) {
+    const prefix = pattern.slice(0, -2);
+    if (prefix === '') return true;
+    if (routePath === prefix || routePath.startsWith(prefix + '/')) return true;
+    return false;
+  }
+  if (pattern.includes('*')) {
+    const re = new RegExp('^' + pattern.split('*').map(escapeRegex).join('.*') + '$');
+    return re.test(routePath);
+  }
+  return routePath === pattern;
+}
+function shouldIgnoreRoute(routePath: string): boolean {
+  if (ignorePaths.length === 0) return false;
+  for (const pattern of ignorePaths) {
+    if (routeMatchesPattern(pattern, routePath)) return true;
+  }
+  return false;
+}
+
+  // Apply filter to scanned routes
+  if (ignorePaths.length > 0) {
+    const before = scannedRoutes.length;
+    scannedRoutes = scannedRoutes.filter((r) => !shouldIgnoreRoute(r.path));
+    if (scannedRoutes.length < before) {
+      logger.info(`--;
+    ignore - paths;
+    filtered;
+    $;
+    {
+        before - scannedRoutes.length;
+    }
+    route(s) `);
+    }
+  }
+
+  // v1.0.4: --allowlist — load public route patterns from JSON file
+  // Routes matching allowlist patterns are downgraded from CRITICAL → INFO
+  // Format: { "public_routes": ["/health", "/.well-known/*", "/oauth/*"] }
+  let allowlistPatterns: string[] = [];
+  if (options.allowlist) {
+    try {
+      const allowlistContent = fs.readFileSync(options.allowlist, 'utf-8');
+      const allowlistData = JSON.parse(allowlistContent);
+      if (Array.isArray(allowlistData.public_routes)) {
+        allowlistPatterns = allowlistData.public_routes;
+        logger.info(`--;
+    allowlist: loaded;
+    $;
+    {
+        allowlistPatterns.length;
+    }
+    route;
+    patterns;
+    from;
+    $;
+    {
+        options.allowlist;
+    }
+    `);
+      } else {
+        logger.warn(`--;
+    allowlist: no;
+    "public_routes";
+    array;
+    found in $;
+    {
+        options.allowlist;
+    }
+    `);
+      }
+    } catch (err: unknown) {
+      logger.warn(`--;
+    allowlist: could;
+    not;
+    load;
+    $;
+    {
+        options.allowlist;
+    }
+    $;
+    {
+        err instanceof Error ? err.message : String(err);
+    }
+    `);
+    }
+  }
+
+  function matchesAllowlist(routePath: string): boolean {
+  if (allowlistPatterns.length === 0) return false;
+  for (const pattern of allowlistPatterns) {
+    if (routeMatchesPattern(pattern, routePath)) return true;
+  }
+  return false;
+}
+
+  // v0.7.0: --watch requires --spec to be meaningful (without a spec there
+  // is nothing to compare against). We also disallow --watch with --generate-spec
+  // (the spec output goes to stdout once and exits — it can't stream) and
+  // with json/sarif formats (impossible to read in a streaming log).
+  // (Note: these checks already ran above — this block is preserved as
+  // a defensive no-op marker for git blame clarity.)
+
+  // v1.0.5: If no spec but --format json/markdown is requested, output routes only
+  if (!config.spec && !options.watch && !options.generateSpec) {
+    if (config.format === 'json') {
+      // Output scanned routes as JSON (scan-only mode)
+      console.log = origConsoleLog;
+      const scanOutput = {
+        scanMeta: {
+          tool: 'shadowaudit',
+          version: PKG_VERSION,
+          timestamp: new Date().toISOString(),
+          framework,
+          stats: {
+            total: scannedRoutes.filter(r => r.method !== 'USE').length,
+            authDetected: scannedRoutes.filter(r => r.hasAuth).length,
+            noAuth: scannedRoutes.filter(r => !r.hasAuth && r.method !== 'USE').length,
+          },
+        },
+        scannedRoutes: scannedRoutes.filter(r => r.method !== 'USE'),
+      };
       console.log(JSON.stringify(scanOutput, null, 2));
       if (!options.abom) await earlyExit(0);
     } else if (config.format === 'markdown') {
@@ -1020,78 +1222,75 @@ async function main() {
       lines.push('## 🔍 ShadowAudit — Route Scan (no spec)');
       lines.push('');
       lines.push(` ** $;
-            {
-                scannedRoutes.length;
-            }
-            routes;
-            detected ** ($);
-            {
-                scannedRoutes.filter(r => r.hasAuth).length;
-            }
-            with (auth, $) {
-                scannedRoutes.filter(r => !r.hasAuth && r.method !== 'USE').length;
-            }
-            without;
-            auth;
-            `);
+    {
+        scannedRoutes.length;
+    }
+    routes;
+    detected ** ($);
+    {
+        scannedRoutes.filter(r => r.hasAuth).length;
+    }
+    with (auth, $) {
+        scannedRoutes.filter(r => !r.hasAuth && r.method !== 'USE').length;
+    }
+    without;
+    auth;
+    `);
       lines.push('');
       lines.push('| Method | Path | File | Auth |');
       lines.push('|--------|------|------|------|');
       for (const r of scannedRoutes.filter(r => r.method !== 'USE').slice(0, 50)) {
         lines.push(` | $;
-            {
-                r.method;
-            }
-             | ;
-            `${r.path}\` | ${r.file}:${r.line} | ${r.hasAuth ? '✅' : '❌'} |`;
-            ;
-        }
-        if (scannedRoutes.length > 50) {
-            lines.push(`\n*...and ${scannedRoutes.length - 50} more routes*`);
-        }
-        console.log(lines.join('\n'));
-        if (!options.abom)
-            await earlyExit(0);
+    {
+        r.method;
     }
-    else {
-        // Table format — show route list
-        logger_1.logger.info('');
-        logger_1.logger.info('════════════════════════════════════════════════');
-        logger_1.logger.info('  Scan-only mode (no spec — showing all detected routes)');
-        logger_1.logger.info('════════════════════════════════════════════════');
-        logger_1.logger.info('');
-        scannedRoutes.filter(r => r.method !== 'USE').forEach(r => {
-            // v1.7.0: Show the same 5-status auth label as the table formatter.
-            let authTag;
-            if (r.hasAuth)
-                authTag = ' [auth]';
-            else if (r.upstreamAuth)
-                authTag = ' [upstream-auth]';
-            else if (r.controllerAuth)
-                authTag = ' [controller-auth]';
-            else if (r.envOnly)
-                authTag = ' [env-only]';
-            else
-                authTag = ' [no auth]';
-            logger_1.logger.info(`  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`);
-        });
-        logger_1.logger.info('');
-        logger_1.logger.info(`Total: ${scannedRoutes.filter(r => r.method !== 'USE').length} routes (${scannedRoutes.filter(r => r.hasAuth).length} with auth, ${scannedRoutes.filter(r => !r.hasAuth && r.method !== 'USE').length} without auth)`);
-        console.log('💡 Tip: Generate a baseline spec with `shadowaudit --generate-spec --output baseline.json`, then re-run with `--spec baseline.json` to detect shadow routes.');
-        // Apply allowlist if provided
-        if (allowlistPatterns.length > 0) {
-            const publicRoutes = scannedRoutes.filter(r => !r.hasAuth && matchesAllowlist(r.path));
-            if (publicRoutes.length > 0) {
-                logger_1.logger.info('');
-                logger_1.logger.info(`--allowlist: ${publicRoutes.length} route(s) match public patterns (downgraded)`);
-            }
+     | ;
+    `${r.path}\` | ${r.file}:${r.line} | ${r.hasAuth ? '✅' : '❌'} |`;
+    ;
+}
+if (scannedRoutes.length > 50) {
+    lines.push(`\n*...and ${scannedRoutes.length - 50} more routes*`);
+}
+console.log(lines.join('\n'));
+if (!options.abom)
+    await earlyExit(0);
+{
+    // Table format — show route list
+    logger_1.logger.info('');
+    logger_1.logger.info('════════════════════════════════════════════════');
+    logger_1.logger.info('  Scan-only mode (no spec — showing all detected routes)');
+    logger_1.logger.info('════════════════════════════════════════════════');
+    logger_1.logger.info('');
+    scannedRoutes.filter(r => r.method !== 'USE').forEach(r => {
+        // v1.7.0: Show the same 5-status auth label as the table formatter.
+        let authTag;
+        if (r.hasAuth)
+            authTag = ' [auth]';
+        else if (r.upstreamAuth)
+            authTag = ' [upstream-auth]';
+        else if (r.controllerAuth)
+            authTag = ' [controller-auth]';
+        else if (r.envOnly)
+            authTag = ' [env-only]';
+        else
+            authTag = ' [no auth]';
+        logger_1.logger.info(`  ${r.method} ${r.path} → ${r.file}:${r.line}${authTag}`);
+    });
+    logger_1.logger.info('');
+    logger_1.logger.info(`Total: ${scannedRoutes.filter(r => r.method !== 'USE').length} routes (${scannedRoutes.filter(r => r.hasAuth).length} with auth, ${scannedRoutes.filter(r => !r.hasAuth && r.method !== 'USE').length} without auth)`);
+    // Apply allowlist if provided
+    if (allowlistPatterns.length > 0) {
+        const publicRoutes = scannedRoutes.filter(r => !r.hasAuth && matchesAllowlist(r.path));
+        if (publicRoutes.length > 0) {
+            logger_1.logger.info('');
+            logger_1.logger.info(`--allowlist: ${publicRoutes.length} route(s) match public patterns (downgraded)`);
         }
-        // In table mode, always show feedback line
-        console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
-        // v1.2.2: Don't exit if --abom is set — let the code flow to ABOM generation
-        if (!options.abom) {
-            await earlyExit(0);
-        }
+    }
+    // In table mode, always show feedback line
+    console.log('\n💬 Found a bug or want a feature? → https://gitlab.com/theredhacker0345/shadowaudit/discussions');
+    // v1.2.2: Don't exit if --abom is set — let the code flow to ABOM generation
+    if (!options.abom) {
+        await earlyExit(0);
     }
 }
 // v0.7.0: Extracted into a function so --watch can call it on every file-change event.
