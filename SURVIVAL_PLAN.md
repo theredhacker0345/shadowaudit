@@ -144,7 +144,7 @@ Q: What frameworks do you support?
 A: Express, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot. 8 frameworks total.
 
 Q: Is this a real security audit?
-A: It's a static analysis audit — I run an open-source scanner (shadowaudit, MIT licensed) that finds undocumented and unauthenticated API routes. It maps each finding to OWASP API Top 10 (2023). It's not a full penetration test, but it catches the #1 cause of API breaches (shadow routes).
+A: It's a static analysis audit — I run an open-source scanner (shadowaudit, BSL-licensed — free for bug bounty work) that finds undocumented and unauthenticated API routes. It maps each finding to OWASP API Top 10 (2023). It's not a full penetration test, but it catches the #1 cause of API breaches (shadow routes).
 
 ---
 

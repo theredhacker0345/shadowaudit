@@ -4,7 +4,7 @@
 
 [![npm version](https://badge.fury.io/js/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
 [![npm downloads](https://img.shields.io/npm/dt/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: BSL 1.1](https://img.shields.io/badge/License-BSL_1.1-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org/)
 
 ---
@@ -66,7 +66,7 @@ Only `[no auth]` routes count as CRITICAL in the risk score. The other 4 statuse
 
 ## Features
 
-### Free tier (MIT licensed, no signup)
+### Free tier (free for individuals, no signup)
 
 - ✅ **8 frameworks**: Express, FastAPI, Django, Flask, NestJS, Rails, Grape, Spring Boot
 - ✅ **OWASP API Top 10 (2023) mapping** — every finding maps to API1-API10
@@ -1159,4 +1159,4 @@ The **only** network call is when using the GitHub Action's PR comment bot (`pos
 
 ## License
 
-MIT © Ubaid ur Rehman 2026
+**BSL 1.1** — free for individuals (personal security research, your own codebases, and bug bounty work — even paid bounties) and for legal entities doing internal security research. Commercial use — embedding in products, scanning-as-a-service, client engagements (paid pentests/audits) — requires a paid license. Every version converts to Apache 2.0 on 2030-11-28. Full terms in [LICENSE](LICENSE) · Commercial inquiries: ubaid0345@proton.me
