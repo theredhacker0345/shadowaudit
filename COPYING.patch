@@ -1,0 +1,29 @@
+COPYING.patch — modifications made to Business Source License 1.1
+=================================================================
+
+This license (shadowaudit Public License 1.1) is derived from the Business
+Source License 1.1 published by MariaDB at https://mariadb.com/bsl11/.
+The following modifications were made; everything else follows the spirit
+of the original text.
+
+1. The default "Purpose" grant (canonical BSL allows only non-production
+   use) is REPLACED in full by Section 0, a detailed Additional Use Grant:
+   free tier for natural persons (0(a)) and Legal Entities doing internal
+   security research (0(b)); commercial uses enumerated in 0(c).
+2. Section 0 adds attribution of automated agents, CI pipelines, and AI
+   systems to a controlling "Principal" (0 intro and 0(g)).
+3. Section 2 defines "Use" broadly (executing, running, installing,
+   configuring, invoking, making available, distributing) and attributes
+   agent/CI use to the Principal.
+4. Section 3 is rewritten: the Change Date is fixed per published version
+   in that version's LICENSE file, and a fork carries the Change Date of
+   the Licensor-published version it derives from.
+5. Section 4 adds source-availability for modified distributions (4(c))
+   and prohibits altering the Parameters or Sections 0-8.
+6. Section 5 makes use constitutive of acceptance of the terms.
+7. Section 7 adds trademark protection for "shadowaudit" and derivative
+   naming rules.
+8. Section 8 sets governing law (Pakistan) and venue (Karachi), with an
+   interpretation clause mirroring the free/paid intent of Section 0.
+9. The Change Date in the Parameters (2030-11-28) applies to the version
+   of the Licensed Work published with this license text.

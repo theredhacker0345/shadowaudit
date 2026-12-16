@@ -1,6 +1,7 @@
-Business Source License 1.1 (modified — see Sections 0 and 7-8, which extend
-the standard text; the licensor's Section 0 Additional Use Grant is binding
-and replaces the standard Purpose language)
+shadowaudit Public License 1.1 — SPL 1.1
+(based on Business Source License 1.1; provenance and modifications are
+listed in COPYING.patch. Section 0 below is the binding Additional Use
+Grant and replaces the standard Purpose language.)
 
 Parameters
 
@@ -139,7 +140,16 @@ following terms and conditions.
             not the Licensed Work is distributed with it. This does not
             restrict writing and using your own rules and configurations for
             your own use under 0(a), or publishing free educational content
-            about the Licensed Work.
+            about the Licensed Work;
+
+        (7) selling, licensing, or providing for anything of value any
+            report, finding list, risk score, ABOM, or other output or
+            result of the Licensed Work to any third party — including as
+            part of a paid audit, assessment, or engagement — whether
+            performed by a natural person or a Legal Entity, and even
+            where the scanned codebase is your own. This does not include
+            a vulnerability report you submit under a bug bounty program
+            or vulnerability disclosure program as described in 0(a)(2).
 
     (d) Contributions. Pull requests and patches you submit to the Licensor
         are licensed to the Licensor and its successors and affiliates under
@@ -194,12 +204,17 @@ following terms and conditions.
         personally and not assigned or shared with any Legal Entity, remains
         free under 0(a).
 
-    (h) Termination and notices. Every grant under this License terminates
-        automatically, without notice, upon any use outside Section 0 or
-        breach of any term. Upon termination you must cease all use and
-        distribution; continued use is unlicensed copyright infringement.
-        You may not remove or alter any licensing or attribution notice in
-        the Licensed Work or any derivative of it.
+    (h) Termination and notices. Your grants terminate automatically upon
+        any use outside Section 0 or breach of any term of this License.
+        If the breach is capable of cure, your grants are reinstated if you
+        cure it within 30 days of receiving notice of it and do not
+        recommence the same breach; for use outside Section 0, curing means
+        ceasing all unlicensed use and paying the Licensor's standard fees
+        for the past period of unlicensed use. Upon termination you must
+        cease all use and distribution until reinstated; continued use is
+        unlicensed copyright infringement. You may not remove or alter any
+        licensing or attribution notice in the Licensed Work or any
+        derivative of it.
 
     (i) Disclaimer and limitation of liability. THE LICENSED WORK IS
         PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
