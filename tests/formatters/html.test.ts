@@ -111,3 +111,146 @@ describe('formatHtmlReport', () => {
     expect(html).toContain('No shadow API routes detected');
   });
 });
+
+describe('formatHtmlReport v2 sections', () => {
+  // users is documented (spec-style `{id}` matches code-style `:id`),
+  // admin (no auth, CRITICAL→API5) and health (authed, HIGH→API9) are not,
+  // and users+admin give the no-sign-in count. stats stay consistent.
+  const users = route('GET', '/api/users/:id', 'routes/users.ts', 10, false);
+  const admin = route('POST', '/api/admin/reset', 'routes/admin.ts', 42, false);
+  const health = route('GET', '/api/health', 'routes/health.ts', 3, true);
+  const findingsList = [
+    finding('CRITICAL', admin),
+    finding('CRITICAL', users),
+    finding('HIGH', health),
+  ];
+  const v2Result = (): ComparisonResult => ({
+    scannedRoutes: [users, admin, health],
+    documentedRoutes: [{ method: 'GET', path: '/api/users/{id}' }],
+    undocumentedRoutes: [admin, health],
+    findings: findingsList,
+    stats: {
+      total: 3,
+      documented: 1,
+      undocumented: 2,
+      critical: 2,
+      high: 1,
+      info: 0,
+    },
+  });
+
+  it('renders an executive summary in plain English from the stats', () => {
+    const html = formatHtmlReport(v2Result(), VERSION);
+
+    expect(html).toContain('aria-label="Executive summary"');
+    expect(html).toContain('Executive summary');
+    expect(html).toContain('checked 3 routes in your API');
+    expect(html).toContain('2 of them are not in your OpenAPI spec');
+    // Fewer than 6 undocumented routes → concrete examples are listed
+    expect(html).toContain('for example: POST /api/admin/reset, GET /api/health');
+    expect(html).toContain('2 of them can be called with no sign-in');
+    expect(html).toContain('2 of these problems are rated critical');
+    // API1, API5, and API9 tie at one finding each — all are named
+    expect(html).toContain(
+      'the most common problems are API1 (Broken Object Level Authorization), API5 (Broken Function Level Authorization), and API9 (Improper Inventory Management)',
+    );
+  });
+
+  it('lists every scanned route in the inventory with documented flags', () => {
+    const html = formatHtmlReport(v2Result(), VERSION);
+
+    expect(html).toContain('aria-label="Route inventory"');
+    expect(html).toContain('Route inventory');
+    expect(html).toContain('<th>Documented</th>');
+    // One row per scanned route, each with location and auth status
+    expect(html.match(/<tr class="inv-row"/g)).toHaveLength(3);
+    const usersRow = html
+      .split('\n')
+      .find((l) => l.includes('inv-row') && l.includes('/api/users/:id'));
+    const healthRow = html
+      .split('\n')
+      .find((l) => l.includes('inv-row') && l.includes('/api/health'));
+    // Spec-style `{id}` matches code-style `:id` via the comparator's
+    // normalization, so the users route is documented, health is not
+    expect(usersRow).toContain('data-doc="yes"');
+    expect(usersRow).toContain('>yes<');
+    expect(usersRow).toContain('routes/users.ts:10');
+    expect(usersRow).toContain('>no-auth<');
+    expect(healthRow).toContain('data-doc="no"');
+    expect(healthRow).toContain('routes/health.ts:3');
+    expect(healthRow).toContain('>auth<');
+  });
+
+  it('shows the NEW section and badges only when newFindings is non-empty', () => {
+    const withNew = formatHtmlReport(v2Result(), VERSION, {
+      newFindings: [findingsList[1]],
+    });
+    expect(withNew).toContain('New since baseline');
+    expect(withNew).toContain('1 finding was introduced');
+    expect(withNew.match(/class="badge-new"/g)).toHaveLength(1);
+    const badgeRow = withNew.split('\n').find((l) => l.includes('badge-new">'));
+    expect(badgeRow).toContain('/api/users/:id');
+    const otherRow = withNew
+      .split('\n')
+      .find((l) => l.includes('class="finding"') && l.includes('/api/admin/reset'));
+    expect(otherRow).not.toContain('badge-new">');
+
+    const emptyNew = formatHtmlReport(v2Result(), VERSION, { newFindings: [] });
+    expect(emptyNew).toContain('No new findings since baseline');
+    expect(emptyNew).not.toContain('class="badge-new"');
+
+    const noCheck = formatHtmlReport(v2Result(), VERSION);
+    expect(noCheck).not.toContain('New since baseline');
+    expect(noCheck).not.toContain('No new findings since baseline');
+    expect(noCheck).not.toContain('class="badge-new"');
+  });
+
+  it('renders severity distribution bars with counts', () => {
+    const html = formatHtmlReport(v2Result(), VERSION);
+
+    expect(html).toContain('aria-label="Severity distribution"');
+    expect(html.match(/class="sev-fill/g)).toHaveLength(3);
+    // 2 of 3 critical, 1 of 3 high, 0 info
+    expect(html).toContain('style="width:67%"');
+    expect(html).toContain('style="width:33%"');
+    expect(html).toContain('style="width:0%"');
+    expect(html).toContain('class="sev-num">2<');
+    expect(html).toContain('class="sev-num">1<');
+  });
+
+  it('escapes hostile route paths in the new summary and inventory sections', () => {
+    const hostile = route(
+      'GET',
+      '/api/<script>alert("xss")</script>',
+      'r<T>.ts',
+      1,
+      false,
+    );
+    const result: ComparisonResult = {
+      scannedRoutes: [hostile],
+      documentedRoutes: [],
+      undocumentedRoutes: [hostile],
+      findings: [finding('CRITICAL', hostile)],
+      stats: { total: 1, documented: 0, undocumented: 1, critical: 1, high: 0, info: 0 },
+    };
+
+    const html = formatHtmlReport(result, VERSION, {
+      newFindings: [finding('CRITICAL', hostile)],
+    });
+
+    expect(html).not.toContain('<script>alert');
+    expect(html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+    const summary = html.slice(
+      html.indexOf('aria-label="Executive summary"'),
+      html.indexOf('</section>'),
+    );
+    // ≤5 undocumented routes → the path is listed as an example, escaped
+    expect(summary).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+    // Single dominant category (CRITICAL + GET + no-auth → API1) with gloss
+    expect(summary).toContain('the most common problem is API1');
+    expect(summary).toContain('someone could read or change records');
+    const inventory = html.slice(html.indexOf('aria-label="Route inventory"'));
+    expect(inventory).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+    expect(inventory).toContain('r&lt;T&gt;.ts:1');
+  });
+});

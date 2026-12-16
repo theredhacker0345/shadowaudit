@@ -4,6 +4,12 @@ All notable changes to shadowaudit are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-11-28
+
+### Changed
+- Release 2.0.0: stabilized watcher and integration tests; badge v2 groundwork.
+- **License changed: MIT → Business Source License 1.1 (modified).** Versions 2.0.0 and earlier remain MIT; 2.1.0 and later ship under BSL 1.1 (modified) — free for individuals and internal security research, paid for commercial use. See LICENSE.
+
 ## [1.8.0] - 2026-08-24
 
 ### Fixed — 3 false-positive bugs found via adversarial QA

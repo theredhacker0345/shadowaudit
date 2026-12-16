@@ -3,6 +3,7 @@
 import { Command } from 'commander';
 import * as fs from 'fs';
 import * as path from 'path';
+import { sync as globSync } from 'glob';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 import { version as PKG_VERSION } from '../package.json';
 import { logger } from './utils/logger';
@@ -223,7 +224,9 @@ async function detectFramework(
  *   1. checks the scan dir itself (nearest marker still wins), then
  *   2. walks UP the ancestor chain (nearest-first, max 5 levels) — covers
  *      repo roots and monorepo package roots above the scan dir, then
- *   3. falls back to the process cwd (covers --dir pointing outside cwd).
+ *   3. falls back to the process cwd (covers --dir pointing outside cwd), then
+ *   4. sniffs source files for framework signatures as a last resort (v3.0.1)
+ *      — covers projects that declare their framework only in code.
  *
  * Scanning itself is unchanged — only framework RESOLUTION widens.
  */
@@ -246,7 +249,121 @@ async function detectFrameworkSmart(
 
   // 3. Fall back to the invocation directory (cwd).
   if (path.resolve(process.cwd()) !== path.resolve(scanDir)) {
-    return detectFramework(process.cwd());
+    const fromCwd = await detectFramework(process.cwd());
+    if (fromCwd) return fromCwd;
+  }
+
+  // 4. Last resort: the code itself may name the framework when every marker
+  // file is absent (a bare app.js, a lone main.py).
+  return sniffFrameworkFromSources(scanDir);
+}
+
+/**
+ * v3.0.1 FIX: Content-sniffing fallback for marker-less projects.
+ *
+ * detectFramework() only reads marker FILES (package.json, requirements.txt,
+ * Gemfile, pom.xml, …). A project that declares its framework only in source
+ * code — a bare app.js with require('express'), a main.py with
+ * `from fastapi import` — has no marker file, so the first-run scan failed
+ * with "Could not auto-detect framework" + exit 2 even though the code plainly
+ * names its framework.
+ *
+ * Runs as the LAST step of detectFrameworkSmart: every marker-file check
+ * (declared dependencies) still wins, and explicit --framework is handled
+ * before detection at all. Kept cheap: build/vendor dirs are skipped, the
+ * walk is capped at the first 200 source files, and only the first 64KB of
+ * each file is read (framework imports live at the top of a file).
+ */
+const SNIFF_MAX_FILES = 200;
+const SNIFF_READ_BYTES = 64 * 1024;
+
+type SniffableFramework =
+  | 'express'
+  | 'fastapi'
+  | 'django'
+  | 'flask'
+  | 'nestjs'
+  | 'rails'
+  | 'grape'
+  | 'springboot';
+
+// Checked in this order per file; the first match wins. Only the signature
+// forms the task frameworks actually emit — e.g. `from 'express-session'`
+// does not match the express pattern because the quote must follow directly.
+const SNIFF_SIGNATURES: Array<{
+  framework: SniffableFramework;
+  content: RegExp[];
+  fileMarker?: (relPath: string) => boolean;
+}> = [
+  {
+    framework: 'express',
+    content: [/require\(\s*['"]express['"]\s*\)/, /from\s+['"]express['"]/],
+  },
+  { framework: 'fastapi', content: [/from\s+fastapi\s+import/] },
+  {
+    framework: 'django',
+    content: [/from\s+django[.\s]/, /import\s+django\b/],
+    fileMarker: (relPath) => path.basename(relPath) === 'urls.py',
+  },
+  { framework: 'flask', content: [/from\s+flask\s+import/] },
+  { framework: 'nestjs', content: [/@Controller\(/, /@Module\(/] },
+  {
+    framework: 'rails',
+    content: [/ActionController/],
+    fileMarker: (relPath) =>
+      relPath === 'config/routes.rb' || relPath.endsWith('/config/routes.rb'),
+  },
+  { framework: 'grape', content: [/Grape::API/] },
+  { framework: 'springboot', content: [/@RestController/, /@RequestMapping/] },
+];
+
+async function sniffFrameworkFromSources(
+  dir: string,
+): Promise<SniffableFramework | null> {
+  let files: string[];
+  try {
+    // Same walk mechanism the scanners use (glob), minus anything that is
+    // not hand-written source.
+    files = globSync('**/*.{js,mjs,cjs,jsx,ts,tsx,py,rb,java,kt}', {
+      cwd: path.resolve(dir),
+      absolute: true,
+      dot: false,
+      nodir: true,
+      ignore: [
+        '**/node_modules/**',
+        '**/vendor/**',
+        '**/__pycache__/**',
+        '**/dist/**',
+        '**/build/**',
+        '**/coverage/**',
+      ],
+    });
+  } catch {
+    return null;
+  }
+
+  const scanRoot = path.resolve(dir);
+  for (const file of files.slice(0, SNIFF_MAX_FILES)) {
+    let content = '';
+    try {
+      const fh = await fs.promises.open(file, 'r');
+      try {
+        const buf = Buffer.alloc(SNIFF_READ_BYTES);
+        const { bytesRead } = await fh.read(buf, 0, SNIFF_READ_BYTES, 0);
+        content = buf.toString('utf-8', 0, bytesRead);
+      } finally {
+        await fh.close();
+      }
+    } catch {
+      continue; // unreadable file — try the next one
+    }
+    const relPath = path.relative(scanRoot, file).replace(/\\/g, '/');
+    for (const sig of SNIFF_SIGNATURES) {
+      if (sig.fileMarker && sig.fileMarker(relPath)) return sig.framework;
+      if (sig.content.some((pattern) => pattern.test(content))) {
+        return sig.framework;
+      }
+    }
   }
   return null;
 }
@@ -1419,7 +1536,7 @@ async function main(): Promise<void> {
     if (options.report) {
       const reportPath = typeof options.report === 'string' && options.report !== '' ? options.report : 'shadowaudit-report.html';
       try {
-        fs.writeFileSync(reportPath, formatHtmlReport(displayResult, PKG_VERSION));
+        fs.writeFileSync(reportPath, formatHtmlReport(displayResult, PKG_VERSION, { newFindings: checkSummary?.newFindings }));
         console.error(`HTML report written: ${reportPath}`);
       } catch (err) {
         logger.error(`Could not write report: ${err instanceof Error ? err.message : err}`);

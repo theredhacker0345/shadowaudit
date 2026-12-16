@@ -4,7 +4,7 @@
 
 [![npm version](https://badge.fury.io/js/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
 [![npm downloads](https://img.shields.io/npm/dt/shadowaudit.svg)](https://www.npmjs.com/package/shadowaudit)
-[![License: BSL 1.1](https://img.shields.io/badge/License-BSL_1.1-blue.svg)](LICENSE)
+[![License: BSL 1.1 (modified)](https://img.shields.io/badge/License-BSL_1.1_(modified)-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org/)
 
 ---
@@ -1159,4 +1159,6 @@ The **only** network call is when using the GitHub Action's PR comment bot (`pos
 
 ## License
 
-**BSL 1.1** — free for individuals (personal security research, your own codebases, and bug bounty work — even paid bounties) and for legal entities doing internal security research. Commercial use — embedding in products, scanning-as-a-service, client engagements (paid pentests/audits) — requires a paid license. Every version converts to Apache 2.0 on 2030-11-28. Full terms in [LICENSE](LICENSE) · Commercial inquiries: ubaid0345@proton.me
+**BSL 1.1 (modified)** — free for individuals (personal security research, your own codebases, and bug bounty work — even paid bounties) and for legal entities doing internal security research. Commercial use — embedding in products, scanning-as-a-service, client engagements (paid pentests/audits) — requires a paid license. Every version converts to Apache 2.0 on 2030-11-28. Full terms in [LICENSE](LICENSE) · Commercial inquiries: ubaid0345@proton.me
+
+> **License history:** shadowaudit ≤ 2.0.0 was released under the MIT license; those published tarballs remain MIT. Version 2.1.0 onward ships under the modified BSL 1.1 above.

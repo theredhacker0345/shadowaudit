@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.fingerprintFinding = fingerprintFinding;
 exports.makeBaseline = makeBaseline;
 exports.loadBaseline = loadBaseline;
 exports.computeCheck = computeCheck;

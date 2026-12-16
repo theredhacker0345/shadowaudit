@@ -4,13 +4,18 @@ and replaces the standard Purpose language)
 
 Parameters
 
-Licensor:             theredhacker0345
+Licensor:             Ubaid ur Rehman (handle: theredhacker0345)
 Licensed Work:        shadowaudit (the shadowaudit command-line interface,
                       source code, rule and framework definitions, GitHub
                       Action, output formats, documentation, and
                       distributions published by the Licensor at the
                       Licensor's official repository, in the version
-                      received)
+                      received). The official repository is
+                      https://gitlab.com/theredhacker0345/shadowaudit;
+                      the mirror at
+                      https://github.com/theredhacker0345/shadowaudit
+                      distributes the same Licensed Work and is covered
+                      by this License in full.)
 Additional Use Grant: Set out in full and exclusively in Section 0 below.
                       In summary: free for natural persons acting on their
                       own account doing personal security research, static

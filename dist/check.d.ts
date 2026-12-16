@@ -26,6 +26,7 @@ export interface CheckResult {
     legacyCount: number;
     passed: boolean;
 }
+export declare function fingerprintFinding(finding: Finding): string;
 export declare function makeBaseline(result: ComparisonResult): Baseline;
 export declare function loadBaseline(jsonString: string): Baseline;
 export declare function computeCheck(result: ComparisonResult, baseline: Baseline): CheckResult;

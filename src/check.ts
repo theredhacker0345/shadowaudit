@@ -64,7 +64,7 @@ function fingerprintOf(method: string, path: string, file: string, owasp: string
     .slice(0, 12);
 }
 
-function fingerprintFinding(finding: Finding): string {
+export function fingerprintFinding(finding: Finding): string {
   const parts = findingParts(finding);
   return fingerprintOf(parts.method, parts.path, parts.file, parts.owasp, parts.severity);
 }
