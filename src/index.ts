@@ -19,7 +19,9 @@ import { scanSpringBoot } from './scanners/springboot';
 import { normalizeConcurrency } from './scanners/utils/parallel';
 import { parseSpec, parseSpecRaw } from './parsers/spec';
 import { compareRoutes, extractSpecPrefixes } from './comparator';
-import { runFormatter } from './formatters/index';
+import { runFormatter, formatSarif } from './formatters/index';
+import { formatHtmlReport } from './formatters/html';
+import { loadBaseline, computeCheck, makeBaseline } from './check';
 import { generateSpec } from './generators/spec';
 import { loadCache, saveCache, computeDiff, ensureGitignore, CACHE_FILENAME, CACHE_VERSION, DiffCache, DiffResult } from './diff';
 import { Config, Route, Finding, ComparisonResult } from './types';
@@ -54,6 +56,9 @@ program
   .option('--cloud-login [token]', 'v1.1.0+ — Save your shadowaudit API token for --cloud (bare flag shows where to get one)')
   .option('--status', 'v1.9.0+ — Show your cloud account tier (Free/Pro) and sync status, then exit')
   .option('--abom', 'v1.2.0+ — Generate API Bill of Materials (ABOM) manifest')
+  .option('--report [path]', 'v3.0.0+ — Write a self-contained HTML report (default: shadowaudit-report.html; requires --spec)')
+  .option('--check', 'v3.0.0+ — CI gate: fail only on findings not present in shadowaudit-baseline.json')
+  .option('--update-baseline', 'v3.0.0+ — Write shadowaudit-baseline.json from this scan (marks current findings accepted)')
   .option('--abom-sign <key>', 'v1.2.0+ — Sign the ABOM with an ed25519 private key file')
   .option('--abom-output <path>', 'v1.2.0+ — Output path for ABOM manifest (default: ./abom.json)')
   .option('--abom-diff <paths>', 'v1.4.0+ — Diff two ABOM files (comma-separated: old.json,new.json)')
@@ -820,6 +825,17 @@ async function main(): Promise<void> {
     process.exit(2);
   }
 
+  // v3.0.0: report and check compare code against a spec — an empty comparison
+  // would render an empty report / accept everything
+  if ((options.report || options.check) && !config.spec) {
+    logger.error('--report and --check compare code against your API spec — add --spec <file>');
+    process.exit(2);
+  }
+  if (options.updateBaseline && !options.check) {
+    logger.error('--update-baseline is used together with --check');
+    process.exit(2);
+  }
+
   // v0.7.0: --watch also requires --spec (separate from --diff)
   if (options.watch && !config.spec) {
     logger.error('--watch mode requires --spec to compare against');
@@ -828,7 +844,9 @@ async function main(): Promise<void> {
 
   if (!config.spec && !options.watch && !options.coverage) {
     // v1.0.5: --coverage, --allowlist, --abom, and --format json/markdown don't need --spec
-    if (options.coverage || options.allowlist || options.abom || config.format === 'json' || config.format === 'markdown') {
+    // v2.0.1: --format sarif belongs here too — it was silently emitting a 0-byte
+    // document (exit 0) without a spec, breaking GitHub Code Scanning uploads.
+    if (options.coverage || options.allowlist || options.abom || config.format === 'json' || config.format === 'markdown' || config.format === 'sarif') {
       // Don't exit — let the code flow to scan-only output
     } else {
       logger.warn(
@@ -1018,6 +1036,27 @@ async function main(): Promise<void> {
         lines.push(`\n*...and ${scannedRoutes.length - 50} more routes*`);
       }
       console.log(lines.join('\n'));
+      if (!options.abom) await earlyExit(0);
+    } else if (config.format === 'sarif') {
+      // v3.0.0: scan-only SARIF — emit a valid empty document so CI uploads
+      // don't silently produce a 0-byte file (sarif now reaches this block
+      // without a spec via the allow-list above).
+      console.log = origConsoleLog;
+      const scanOnlyResult: ComparisonResult = {
+        scannedRoutes: scannedRoutes,
+        documentedRoutes: [],
+        undocumentedRoutes: [],
+        findings: [],
+        stats: {
+          total: scannedRoutes.filter(r => r.method !== 'USE').length,
+          documented: 0,
+          undocumented: 0,
+          critical: 0,
+          high: 0,
+          info: 0,
+        },
+      };
+      console.log(formatSarif(scanOnlyResult));
       if (!options.abom) await earlyExit(0);
     } else {
       // Table format — show route list
@@ -1312,7 +1351,34 @@ async function main(): Promise<void> {
     } else if (config.failOn === 'info' && findingsForExitCode.length > 0) {
       shouldFail = true;
     }
-    const exitCode = shouldFail ? 1 : 0;
+    // v3.0.0: CI gate — fail only on findings absent from the committed baseline
+    let checkSummary: { newFindings: Finding[]; legacyCount: number; passed: boolean } | null = null;
+    if (options.check) {
+      const baselinePath = 'shadowaudit-baseline.json';
+      if (options.updateBaseline) {
+        // Current findings are accepted; the file is (re)written after
+        // formatting below, and the run always exits 0.
+        shouldFail = false;
+      } else {
+        if (!fs.existsSync(baselinePath)) {
+          logger.error(`Baseline not found: ${baselinePath}`);
+          logger.error('Run once with --check --update-baseline to accept current findings, then commit the baseline file.');
+          process.exit(2);
+        }
+        let baseline;
+        try {
+          baseline = loadBaseline(fs.readFileSync(baselinePath, 'utf8'));
+        } catch (err) {
+          logger.error(`Could not read baseline: ${err instanceof Error ? err.message : err}`);
+          process.exit(2);
+        }
+        checkSummary = computeCheck(result, baseline);
+        // The gate replaces fail-on semantics: the baseline defines what is
+        // accepted, so pre-existing findings never fail the build.
+        shouldFail = !checkSummary.passed;
+      }
+    }
+    let exitCode = shouldFail ? 1 : 0;
 
     // Restore console.log for machine-readable formats (one-shot mode only;
     // --watch already errored out above for json/sarif)
@@ -1321,6 +1387,7 @@ async function main(): Promise<void> {
     }
 
     // v0.6.0: If diff mode, replace findings with diff findings for display
+    let displayResult: ComparisonResult = result;
     if (options.diff && diffResult) {
       const diffResultAdjusted: ComparisonResult = {
         ...result,
@@ -1332,6 +1399,7 @@ async function main(): Promise<void> {
           info: diffResult.newFindings.filter(f => f.severity === 'INFO').length,
         },
       };
+      displayResult = diffResultAdjusted;
       runFormatter(diffResultAdjusted, config, exitCode);
 
       if (config.format === 'table' && diffResult.resolvedFindings.length > 0) {
@@ -1342,7 +1410,33 @@ async function main(): Promise<void> {
         });
       }
     } else {
-      runFormatter(result, config, exitCode);
+      runFormatter(displayResult, config, exitCode);
+    }
+
+    // v3.0.0: HTML report, baseline write, and gate summary — after formatting;
+    // notices go to console.error so machine-readable stdout (json/sarif) stays
+    // clean for jq pipes and SARIF uploads
+    if (options.report) {
+      const reportPath = typeof options.report === 'string' && options.report !== '' ? options.report : 'shadowaudit-report.html';
+      try {
+        fs.writeFileSync(reportPath, formatHtmlReport(displayResult, PKG_VERSION));
+        console.error(`HTML report written: ${reportPath}`);
+      } catch (err) {
+        logger.error(`Could not write report: ${err instanceof Error ? err.message : err}`);
+        process.exit(2);
+      }
+    }
+    if (options.check && options.updateBaseline) {
+      try {
+        fs.writeFileSync('shadowaudit-baseline.json', JSON.stringify(makeBaseline(result), null, 2));
+        console.error('Baseline written: shadowaudit-baseline.json');
+      } catch (err) {
+        logger.error(`Could not write baseline: ${err instanceof Error ? err.message : err}`);
+        process.exit(2);
+      }
+    }
+    if (checkSummary) {
+      console.error(`Check: ${checkSummary.newFindings.length} new, ${checkSummary.legacyCount} legacy accepted via baseline`);
     }
 
     return exitCode;

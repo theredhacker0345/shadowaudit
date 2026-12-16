@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.formatMarkdown = exports.formatSarif = exports.formatJson = exports.formatTable = void 0;
+exports.formatHtmlReport = exports.formatMarkdown = exports.formatSarif = exports.formatJson = exports.formatTable = void 0;
 exports.runFormatter = runFormatter;
 const table_1 = require("./table");
 const json_1 = require("./json");
@@ -44,5 +44,7 @@ var sarif_2 = require("./sarif");
 Object.defineProperty(exports, "formatSarif", { enumerable: true, get: function () { return sarif_2.formatSarif; } });
 var markdown_2 = require("./markdown");
 Object.defineProperty(exports, "formatMarkdown", { enumerable: true, get: function () { return markdown_2.formatMarkdown; } });
+var html_1 = require("./html");
+Object.defineProperty(exports, "formatHtmlReport", { enumerable: true, get: function () { return html_1.formatHtmlReport; } });
 exports.default = runFormatter;
 //# sourceMappingURL=index.js.map

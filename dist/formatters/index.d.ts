@@ -17,5 +17,6 @@ export { formatTable } from './table';
 export { formatJson } from './json';
 export { formatSarif } from './sarif';
 export { formatMarkdown } from './markdown';
+export { formatHtmlReport } from './html';
 export default runFormatter;
 //# sourceMappingURL=index.d.ts.map

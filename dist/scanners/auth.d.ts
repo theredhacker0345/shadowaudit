@@ -37,6 +37,13 @@
  *     window and produce false positives — e.g. a public `/health`
  *     route declared 5 lines below `/api/users` (which has `authenticate`)
  *     would wrongly report `hasAuth: true`.
+ *
+ *     Local middleware DECLARATIONS are stripped too: `const
+ *     authMiddleware = (req, res, next) => next();` merely defines the
+ *     middleware — declaration ≠ application — so its bare name must not
+ *     mark a route below it as authed. Imports (`const authenticate =
+ *     require('./auth')`) and application lines (`app.use(authenticate)`)
+ *     still count.
  */
 /**
  * v1.8.0: Resolve spread-element middleware arrays by looking up the
@@ -84,7 +91,8 @@ export declare function detectAuthFromCallArgs(args: unknown[]): boolean;
  *
  * Looks at a ±15/+5 line window around `routeLine` for any auth pattern
  * (user-configured OR hardcoded), excluding lines that are themselves
- * route declarations. Returns `true` on the first match.
+ * route declarations and local middleware declarations whose only auth
+ * signal is the declared name. Returns `true` on the first match.
  *
  * Exported for direct testing — production code should call
  * `detectAuthInRoute` instead, which adds inline-route-line detection

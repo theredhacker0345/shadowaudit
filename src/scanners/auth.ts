@@ -37,6 +37,13 @@
  *     window and produce false positives — e.g. a public `/health`
  *     route declared 5 lines below `/api/users` (which has `authenticate`)
  *     would wrongly report `hasAuth: true`.
+ *
+ *     Local middleware DECLARATIONS are stripped too: `const
+ *     authMiddleware = (req, res, next) => next();` merely defines the
+ *     middleware — declaration ≠ application — so its bare name must not
+ *     mark a route below it as authed. Imports (`const authenticate =
+ *     require('./auth')`) and application lines (`app.use(authenticate)`)
+ *     still count.
  */
 
 const SCAN_WINDOW_ABOVE = 15;
@@ -393,11 +400,95 @@ const HARDCODED_PATTERNS: readonly string[] = [
  * Used to strip sibling route lines from the surrounding-scope window so
  * their auth middleware doesn't leak into the current route's auth check.
  */
+// `.use(` mounts are deliberately not matched: a middleware mount applies
+// upstream to every route below it, so `app.use(authX)` near a route is a
+// legitimate auth signal, never sibling-route noise.
 const ROUTE_DECLARATION_REGEX =
-  /\b(?:app|router|server|api)\s*\.\s*(?:get|post|put|delete|patch|all|use|route)\s*\(/;
+  /\b(?:app|router|server|api)\s*\.\s*(?:get|post|put|delete|patch|all|route)\s*\(/;
 
 function isRouteDeclarationLine(line: string): boolean {
   return ROUTE_DECLARATION_REGEX.test(line);
+}
+
+/**
+ * Matches LOCAL middleware declarations on a single line:
+ *
+ *   const authMiddleware = (req, res, next) => next();   → match (authMiddleware)
+ *   const verifyToken: RequestHandler = factory;         → match (TS annotation)
+ *   function verifyRequest(req) { ... }                  → match (verifyRequest)
+ *   const { authenticate } = require('./auth')           → NO match (destructured)
+ *
+ * Group 1 captures everything before the identifier and group 2 the
+ * identifier itself, so the identifier's exact position in the line is
+ * `match.index + group1.length` — needed to tell name matches apart from
+ * matches elsewhere on the line.
+ */
+const VAR_DECLARATION_REGEX =
+  /^(\s*(?:(?:export|declare)\s+)?(?:const|let|var)\s+)([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=/;
+const FUNCTION_DECLARATION_REGEX =
+  /^(\s*(?:export\s+)?(?:async\s+)?function\s+\*?\s*)([A-Za-z_$][\w$]*)\s*[(<]/;
+
+/**
+ * Returns the identifier declared by a `const|let|var name =` /
+ * `function name(` line, with its start offset in the line, or null.
+ */
+function getDeclaredName(
+  line: string,
+): { name: string; start: number } | null {
+  const m =
+    line.match(VAR_DECLARATION_REGEX) ?? line.match(FUNCTION_DECLARATION_REGEX);
+  if (!m) return null;
+  return { name: m[2], start: (m.index ?? 0) + m[1].length };
+}
+
+/**
+ * True when a window line is a LOCAL middleware declaration whose ONLY
+ * auth signal is the declared identifier itself — i.e. every auth-pattern
+ * occurrence on the line falls inside the declared name.
+ *
+ * DECLARATION ≠ APPLICATION: `const authMiddleware = (req, res, next) =>
+ * next();` defines the middleware but applies it nowhere, yet the window
+ * scan treated the bare name as proof that the route below was protected,
+ * masking an unauthenticated route as [auth]. Such lines are dropped from
+ * the window.
+ *
+ * Lines that carry a real signal are unaffected:
+ *   - imports — `const authenticate = require('./auth')` wires auth in
+ *     from elsewhere, which is what the surrounding-scope window exists
+ *     to see;
+ *   - matches in the right-hand side — `.authenticate(`, `jwt.verify`,
+ *     `passport.authenticate` — occur outside the declared name;
+ *   - application lines — `app.use(authenticate)` is not a declaration.
+ */
+function isDeclarationOnlyAuthLine(
+  line: string,
+  authPatterns: string[],
+): boolean {
+  const declared = getDeclaredName(line);
+  if (!declared) return false;
+
+  // require(...)/import(...) wire auth in from another module — the
+  // documented surrounding-scope purpose — so those declarations stay.
+  if (/\b(?:require|import)\s*\(/.test(line)) {
+    return false;
+  }
+
+  const nameEnd = declared.start + declared.name.length;
+  let sawPattern = false;
+  for (const p of [...authPatterns, ...HARDCODED_PATTERNS]) {
+    if (!p) continue;
+    let idx = line.indexOf(p);
+    while (idx >= 0) {
+      sawPattern = true;
+      // An occurrence outside the declared name (right-hand side, other
+      // identifiers) is a real auth signal — keep the line.
+      if (idx < declared.start || idx + p.length > nameEnd) {
+        return false;
+      }
+      idx = line.indexOf(p, idx + 1);
+    }
+  }
+  return sawPattern;
 }
 
 /**
@@ -457,11 +548,18 @@ function stripLineComment(line: string): string {
  * The route's OWN line (and its continuation lines) are NOT in this
  * window — they're handled separately by the inline check.
  *
+ * Local middleware declarations whose only auth signal is the declared
+ * name (`const authMiddleware = (req, res, next) => ...`) are dropped as
+ * well — declaration ≠ application. Imports (`const authenticate =
+ * require('./auth')`) and application lines (`app.use(authenticate)`)
+ * are kept.
+ *
  * Note: `routeLine` is 1-indexed (matches Babel's `loc.start.line`).
  */
 function buildScopeWindowText(
   lines: string[],
   routeLine: number,
+  authPatterns: string[],
 ): string {
   const aboveStart = Math.max(0, routeLine - SCAN_WINDOW_ABOVE);
   const belowEnd = Math.min(lines.length - 1, routeLine + SCAN_WINDOW_BELOW);
@@ -538,6 +636,12 @@ function buildScopeWindowText(
         insideRouteCall = true;
       }
       // Either way, skip this line (it's a route declaration).
+      continue;
+    }
+
+    // Drop LOCAL middleware declarations whose only auth signal is the
+    // declared name (declaration ≠ application).
+    if (isDeclarationOnlyAuthLine(line, authPatterns)) {
       continue;
     }
 
@@ -644,7 +748,8 @@ function matchesAnyPattern(
  *
  * Looks at a ±15/+5 line window around `routeLine` for any auth pattern
  * (user-configured OR hardcoded), excluding lines that are themselves
- * route declarations. Returns `true` on the first match.
+ * route declarations and local middleware declarations whose only auth
+ * signal is the declared name. Returns `true` on the first match.
  *
  * Exported for direct testing — production code should call
  * `detectAuthInRoute` instead, which adds inline-route-line detection
@@ -656,7 +761,7 @@ export function detectAuth(
   authPatterns: string[],
 ): boolean {
   const lines = fileContent.split('\n');
-  const windowText = buildScopeWindowText(lines, routeLine);
+  const windowText = buildScopeWindowText(lines, routeLine, authPatterns);
   return matchesAnyPattern(windowText, authPatterns);
 }
 
@@ -727,7 +832,7 @@ export function detectAuthInRoute(
 
   // SURROUNDING SCOPE — fall back to the wider ±15/+5 window scan,
   // with sibling route declaration lines stripped.
-  const windowText = buildScopeWindowText(lines, routeLine);
+  const windowText = buildScopeWindowText(lines, routeLine, authPatterns);
   return matchesAnyPattern(windowText, authPatterns);
 }
 
