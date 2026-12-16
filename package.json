@@ -21,7 +21,10 @@
     "dist/",
     "action.yml",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "COPYING",
+    "COPYING.header",
+    "COPYING.patch"
   ],
   "keywords": [
     "security",
