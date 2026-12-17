@@ -17,7 +17,7 @@ npm install -g shadowaudit
 shadowaudit --dir ./src
 ```
 
-[Why](#-why-shadow-audits-matter) · [Features](#-features) · [CLI reference](#-cli-reference) · [CI/CD](#-cicd-integration) · [Dashboard](#-the-dashboard) · [Changelog](CHANGELOG.md)
+[Why](#why-shadow-audits-matter) · [Features](#features) · [CLI reference](#cli-reference) · [CI/CD](#cicd-integration) · [Dashboard](#the-dashboard) · [Changelog](CHANGELOG.md)
 
 <img src="docs/assets/report-dashboard.png" alt="shadowaudit 3.0 HTML report — risk dashboard, OWASP API Top 10 grid, filterable findings" width="900">
 
@@ -39,7 +39,7 @@ shadowaudit reads your source code statically, enumerates every HTTP route your 
 | GitLab | Rails + Grape | **2,449** |
 | Mastodon | Rails + Grape | 766-route scan with **98.2% false-positive reduction** |
 
-Full methodology in [Real-world testing](#-proven-on-real-codebases).
+Full methodology in [Real-world testing](#proven-on-real-codebases).
 
 ---
 
