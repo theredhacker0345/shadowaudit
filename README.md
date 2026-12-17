@@ -122,8 +122,18 @@ shadowaudit --dir ./src --abom
 # Share report link (Pro)
 shadowaudit --dir ./src --share
 
+# Interactive HTML report — risk dashboard, OWASP grid, filterable findings (v3.0.0)
+shadowaudit --dir ./src --spec ./openapi.json --report
+
+# CI gate: fail only on NEW critical findings vs an accepted baseline (v3.0.0)
+shadowaudit --dir ./src --spec ./openapi.json --check
+shadowaudit --dir ./src --spec ./openapi.json --update-baseline   # accept current findings
+
 # Watch mode — re-scan on file change
 shadowaudit --dir ./src --watch
+
+# CI / locked-down machines: token via env instead of the token file (v3.0.0)
+SHADOWAUDIT_TOKEN=<your-token> shadowaudit --dir ./src --cloud
 ```
 
 ---
@@ -212,20 +222,29 @@ The CLI is free forever — all 8 frameworks, all output formats, unlimited scan
 | Cloud dashboard sync (`--cloud`) | — | ✓ |
 | Scan history + trend tracking | — | ✓ |
 | Share links (`--share`) | — | ✓ |
-| Email alerts on CRITICAL findings | — | ✓ |
+| Inbox alerts on CRITICAL findings | — | ✓ |
 | ABOM PDF export | — | ✓ |
 
 The first 20 subscribers lock the **founding rate — $19/mo or $179/yr for life**. After that, Pro is $40/mo or $384/yr and every checkout link flips automatically — founding members keep their locked price from their original subscription.
 
 **Enterprise** — SSO/SAML, team seats, custom scanners, compliance reporting, SLA. Priced individually — contact [arifubaid0345@proton.me](mailto:arifubaid0345@proton.me).
 
-**Payments** — crypto (USDC, BTC, ETH, USDT) via Suby out of the box, or debit card: [message us on WhatsApp](https://wa.me/923552706540?text=Hi!%20I%20want%20to%20pay%20for%20shadowaudit%20Pro%20via%20debit%20card) and we'll set you up.
+**Payments** — manual invoicing: request an invoice from the pricing page, get a numbered PDF with bank-transfer details, and your Pro tier unlocks the moment payment lands. No card processor in the middle — your founding rate is locked at signup either way.
 
-Check your tier anytime with `shadowaudit --status`. Manage billing or upgrade at [the pricing page](https://shadowaudit-dashboard.vercel.app/pricing). 14-day full refund, no questions asked. Cancel anytime.
+Check your tier anytime with `shadowaudit --status`. Manage billing or upgrade at [the pricing page](https://shadowaudit-dashboard.arifubaid0345.workers.dev/pricing). 14-day full refund, no questions asked. Cancel anytime.
 
 **The promise:** no feature that is free today will ever move behind a paywall. Pro adds collaboration and history — it never removes CLI capabilities.
 
 ---
+
+### v3.0.0 — HTML Reports, CI Baseline Gates & Dashboard Inbox (2026-12-17)
+
+- **`--report`**: self-contained interactive HTML report — risk dashboard, OWASP grid, client-side finding filters, remediation hints. The new default artifact for humans.
+- **`--check` + `--update-baseline`**: CI gate that fails only on findings you haven't accepted — ratchet your API security down instead of failing forever.
+- **Dashboard inbox**: critical-finding alerts and operator messaging arrive through the dashboard inbox (email removed from the stack entirely).
+- **Tiered ABOM PDFs**: Pro gets the full forensic report (risk gauge, OWASP mapping, evidence appendix); free accounts get a watermarked preview edition.
+- **Smarter auto-detect**: a bare `package.json` no longer forces the Express scanner — Python/other backends can't silently scan as Express and report a false "LOW RISK".
+- **`SHADOWAUDIT_TOKEN` env override** for CI pipelines, plus a clear warning when the token file is unreadable (Windows ACLs).
 
 ### v2.0.0 — Major Stabilization Release (Build, Allowlist & Framework Resolution)
 
