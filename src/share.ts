@@ -15,10 +15,10 @@ import chalk from 'chalk';
 
 const SHARE_API_URL = process.env.SHADOWAUDIT_SHARE_URL
   ? `${process.env.SHADOWAUDIT_SHARE_URL.replace(/\/$/, '')}/api/share`
-  : 'https://shadowaudit-dashboard.vercel.app/api/share';
+  : 'https://shadowaudit-dashboard.arifubaid0345.workers.dev/api/share';
 const SHARE_BASE_URL = process.env.SHADOWAUDIT_SHARE_URL
   ? process.env.SHADOWAUDIT_SHARE_URL.replace(/\/$/, '')
-  : 'https://shadowaudit-dashboard.vercel.app';
+  : 'https://shadowaudit-dashboard.arifubaid0345.workers.dev';
 
 export interface SharePayload {
   framework: string;

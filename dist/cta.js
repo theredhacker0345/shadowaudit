@@ -108,10 +108,10 @@ function saveToken(token) {
  *   ─────────────────────────────────────────────────────
  *     shadowaudit cloud dashboard
  *     View findings, download ABOM PDF, track history:
- *       → https://shadowaudit-dashboard.vercel.app/dashboard/<token>
+ *       → https://shadowaudit-dashboard.arifubaid0345.workers.dev/dashboard/<token>
  *
  *     Add this badge to your README:
- *       ![shadowaudit](https://shadowaudit-dashboard.vercel.app/badge/<token>)
+ *       ![shadowaudit](https://shadowaudit-dashboard.arifubaid0345.workers.dev/badge/<token>)
  *
  *     Run with --cloud to sync results to your dashboard.
  *   ─────────────────────────────────────────────────────
@@ -127,7 +127,7 @@ function printCloudCTA(token) {
         console.log(gray('  shadowaudit cloud dashboard'));
         console.log(gray('  View findings, download ABOM PDF, track history.'));
         console.log('');
-        console.log(gray('  1. Visit') + ' ' + cyan('https://shadowaudit-dashboard.vercel.app') + ' ' + gray('to create an account'));
+        console.log(gray('  1. Visit') + ' ' + cyan('https://shadowaudit-dashboard.arifubaid0345.workers.dev') + ' ' + gray('to create an account'));
         console.log(gray('  2. After subscribing, run:') + ' ' + yellow('shadowaudit --cloud-login <your-token>'));
         console.log(gray('  3. Then run with') + ' ' + yellow('--cloud') + ' ' + gray('to sync scans to your dashboard'));
         console.log(line + '\n');
@@ -136,10 +136,10 @@ function printCloudCTA(token) {
     console.log('\n' + line);
     console.log(gray('  shadowaudit cloud dashboard'));
     console.log(gray('  View findings, download ABOM PDF, track history:'));
-    console.log('  ' + cyan(`→ https://shadowaudit-dashboard.vercel.app/dashboard/${token}`));
+    console.log('  ' + cyan(`→ https://shadowaudit-dashboard.arifubaid0345.workers.dev/dashboard/${token}`));
     console.log('');
     console.log(gray('  Add this badge to your README:'));
-    console.log('  ' + yellow(`![shadowaudit](https://shadowaudit-dashboard.vercel.app/badge/${token})`));
+    console.log('  ' + yellow(`![shadowaudit](https://shadowaudit-dashboard.arifubaid0345.workers.dev/badge/${token})`));
     console.log('');
     console.log(gray('  Run with --cloud to sync results to your dashboard.'));
     console.log(line + '\n');

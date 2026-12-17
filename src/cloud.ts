@@ -26,13 +26,13 @@ import { logger } from './utils/logger';
 // a URL like http://host:4600// produced //api/whoami and a misleading 404).
 const CLOUD_API_URL = process.env.SHADOWAUDIT_CLOUD_URL
   ? `${process.env.SHADOWAUDIT_CLOUD_URL.replace(/\/+$/, '')}/api/scan`
-  : 'https://shadowaudit-dashboard.vercel.app/api/scan';
+  : 'https://shadowaudit-dashboard.arifubaid0345.workers.dev/api/scan';
 const CLOUD_DASHBOARD_URL = process.env.SHADOWAUDIT_CLOUD_URL
   ? process.env.SHADOWAUDIT_CLOUD_URL.replace(/\/+$/, '')
-  : 'https://shadowaudit-dashboard.vercel.app';
+  : 'https://shadowaudit-dashboard.arifubaid0345.workers.dev';
 const CLOUD_WHOAMI_URL = process.env.SHADOWAUDIT_CLOUD_URL
   ? `${process.env.SHADOWAUDIT_CLOUD_URL.replace(/\/+$/, '')}/api/whoami`
-  : 'https://shadowaudit-dashboard.vercel.app/api/whoami';
+  : 'https://shadowaudit-dashboard.arifubaid0345.workers.dev/api/whoami';
 const TOKEN_FILE = path.join(os.homedir(), '.shadowaudit-cloud-token');
 
 /**

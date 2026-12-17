@@ -100,8 +100,8 @@ export function writeStepSummary(findings: Finding[]): void {
 
   const token = getStoredToken();
   const dashboardUrl = token !== 'YOUR_TOKEN'
-    ? `https://shadowaudit-dashboard.vercel.app/dashboard/${token}`
-    : 'https://shadowaudit-dashboard.vercel.app';
+    ? `https://shadowaudit-dashboard.arifubaid0345.workers.dev/dashboard/${token}`
+    : 'https://shadowaudit-dashboard.arifubaid0345.workers.dev';
 
   const markdown = `
 ## shadowaudit — ${criticalAndHigh.length} shadow route(s) detected

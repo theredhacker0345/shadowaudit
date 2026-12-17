@@ -4,6 +4,23 @@ All notable changes to shadowaudit are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.0.0] - unreleased — do not publish until joint QA passes
+
+### Added
+- `--report` flag: self-contained interactive HTML report (risk dashboard, OWASP grid, filterable findings, remediation hints) as the new default artifact.
+- `shadowaudit check` CI gate: fails the build on new critical findings against a baseline (`--update-baseline` to accept current state).
+- Critical-finding alerts and operator messaging now arrive through the dashboard inbox instead of email.
+
+### Fixed
+- **False-safe auth bug**: files that merely *define* an auth middleware no longer mark every route in that file as authenticated — the auth window now requires the middleware to be *applied* (this was the one mistake a security buyer never forgives).
+- **Silent SARIF failure**: `--format sarif` without `--spec` now exits with a clear error instead of writing a 0-byte report and exiting 0.
+- Single-file projects no longer fail auto-detect with exit 2.
+- SARIF output no longer emits a spec-dependent `--spec` requirement for the default flow.
+
+### Changed
+- License retitled to **shadowaudit Public License 1.1 (SPL 1.1, based on BSL 1.1)** with cure-period termination and output-resale clauses; COPYING trio shipped in the npm package. npm versions ≤ 2.0.0 remain MIT forever.
+- Post-scan CTA points at the Cloudflare Workers dashboard (the Vercel deployment is retired); the no-token path shows the free GitHub/GitLab sign-in instead of subscription-first instructions.
+
 ## [2.0.0] - 2026-11-28
 
 ### Changed

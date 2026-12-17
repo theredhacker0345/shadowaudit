@@ -30,10 +30,10 @@ export declare function saveToken(token: string): void;
  *   ─────────────────────────────────────────────────────
  *     shadowaudit cloud dashboard
  *     View findings, download ABOM PDF, track history:
- *       → https://shadowaudit-dashboard.vercel.app/dashboard/<token>
+ *       → https://shadowaudit-dashboard.arifubaid0345.workers.dev/dashboard/<token>
  *
  *     Add this badge to your README:
- *       ![shadowaudit](https://shadowaudit-dashboard.vercel.app/badge/<token>)
+ *       ![shadowaudit](https://shadowaudit-dashboard.arifubaid0345.workers.dev/badge/<token>)
  *
  *     Run with --cloud to sync results to your dashboard.
  *   ─────────────────────────────────────────────────────
