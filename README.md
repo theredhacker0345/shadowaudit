@@ -33,11 +33,11 @@ shadowaudit reads your source code statically, enumerates every HTTP route your 
 
 **Proven on real codebases:**
 
-| Codebase | Framework | Shadow routes found |
-|---|---|---|
-| Ghost CMS | Express.js | **269** |
-| GitLab | Rails + Grape | **2,449** |
-| Mastodon | Rails + Grape | 766-route scan with **98.2% false-positive reduction** |
+| Codebase | Framework | Scanned | Shadow routes |
+|---|---|---|---|
+| Ghost CMS | Express.js | 269 | **~235 undocumented** |
+| GitLab | Rails + Grape | 2,449 | **2,136 undocumented** |
+| Mastodon | Rails + Grape | 766 | 601 undocumented · **98.2% FP reduction** |
 
 Full methodology in [Real-world testing](#proven-on-real-codebases).
 
