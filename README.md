@@ -20,6 +20,19 @@ That's it. Every route in your codebase gets scanned, mapped to OWASP API Top 10
 
 ---
 
+## 🚀 What's new in 3.0.0 (Dec 17, 2026)
+
+- **`--report`** — self-contained **interactive HTML report**: risk dashboard, OWASP API Top 10 grid, client-side filters, remediation hints. One file, open anywhere, send to anyone.
+- **`--check` + `--update-baseline`** — a real CI security ratchet: fail the build only on findings you haven't accepted. New shadow route sneaks in? Pipeline goes red. Accepted debt? Green.
+- **Dashboard inbox** — critical-finding alerts and operator messaging land in your dashboard inbox (email is gone from the stack entirely).
+- **Tiered ABOM PDFs** — Pro gets the full forensic report (risk gauge, OWASP mapping, evidence appendix); free accounts get a watermarked preview edition.
+- **Smarter auto-detect** — a bare `package.json` no longer forces the Express scanner, so Python backends can't silently scan as Express and report a false "LOW RISK".
+- **`SHADOWAUDIT_TOKEN` env var** — cloud token via environment for CI pipelines (with a clear warning when the token file is unreadable).
+
+[Full changelog ↓](#v300---html-reports-ci-baseline-gates--dashboard-inbox-2026-12-17)
+
+---
+
 ## Why shadowaudit?
 
 **The problem:** Your API has routes that exist in code but aren't in your OpenAPI spec. These "shadow routes" are the #1 cause of API breaches — OWASP calls it API9 (Improper Inventory Management). shadowaudit finds them statically, before production.
