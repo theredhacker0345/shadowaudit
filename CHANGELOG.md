@@ -4,12 +4,14 @@ All notable changes to shadowaudit are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
-## [3.0.0] - unreleased — do not publish until joint QA passes
+## [3.0.0] - 2026-12-17
 
 ### Added
 - `--report` flag: self-contained interactive HTML report (risk dashboard, OWASP grid, filterable findings, remediation hints) as the new default artifact.
 - `shadowaudit check` CI gate: fails the build on new critical findings against a baseline (`--update-baseline` to accept current state).
 - Critical-finding alerts and operator messaging now arrive through the dashboard inbox instead of email.
+- Framework auto-detect no longer defaults bare `package.json` projects to Express — a frontend/CLI repo or a Python backend no longer scans as Express and reports a confident false "0 routes, LOW RISK". Undetectable projects now fail with guidance instead of a wrong green report.
+- `SHADOWAUDIT_TOKEN` env var override for the cloud token (CI pipelines and locked-down machines), and a clear warning when the token file exists but is unreadable (Windows ACLs) instead of "no token saved".
 
 ### Fixed
 - **False-safe auth bug**: files that merely *define* an auth middleware no longer mark every route in that file as authenticated — the auth window now requires the middleware to be *applied* (this was the one mistake a security buyer never forgives).
