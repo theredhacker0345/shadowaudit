@@ -71,8 +71,7 @@ program
  *
  * Detection order (first match wins):
  *   1. package.json with @nestjs/core    → 'nestjs'
- *   2. package.json with express          → 'express'
- *   3. package.json (any other)           → 'express' (default for Node)
+ *   2. package.json with express or @nestjs/core → 'express' / 'nestjs'
  *   4. Gemfile with rails                 → 'rails'
  *   5. Gemfile with sinatra               → null (not supported)
  *   6. requirements.txt with fastapi      → 'fastapi'
@@ -177,9 +176,15 @@ async function detectFramework(
       const deps = { ...pkg.dependencies, ...pkg.devDependencies };
       if (deps['@nestjs/core']) return 'nestjs';
       if (deps['express']) return 'express';
-      return 'express'; // Default for Node.js projects
+      // A package.json alone does not mean an Express API — frontend repos,
+      // CLIs and build tooling all have one. Do NOT default to express here:
+      // that scanned Python/other backends as express and reported a
+      // confident "0 routes, LOW RISK" false negative. Fall through to the
+      // Python manifests below; source sniffing (last step of
+      // detectFrameworkSmart) makes the final call from actual code, and a
+      // real miss exits 2 with guidance instead of a wrong green report.
     } catch {
-      return 'express';
+      // Unparseable package.json — fall through to other markers.
     }
   }
 

@@ -89,6 +89,12 @@ function getDashboardUrl() {
  * and produce cryptic undici errors. (Brutal-test agent 6-d bug B6.)
  */
 function getCloudToken() {
+    // Env override first: CI pipelines and locked-down machines can't rely on a
+    // home-directory token file (Windows ACLs can make dotfiles EPERM).
+    const envToken = (process.env.SHADOWAUDIT_TOKEN || '').trim();
+    if (envToken) {
+        return /^[\x21-\x7E]+$/.test(envToken) ? envToken : null;
+    }
     try {
         if (!fs.existsSync(TOKEN_FILE))
             return null;
@@ -101,7 +107,12 @@ function getCloudToken() {
             return null;
         return token;
     }
-    catch {
+    catch (err) {
+        const code = err?.code;
+        if (code === 'EPERM' || code === 'EACCES') {
+            logger_1.logger.warn(`Token file exists but is not readable (permission denied): ${TOKEN_FILE}`);
+            logger_1.logger.warn('Fix its permissions or set the SHADOWAUDIT_TOKEN env var.');
+        }
         return null;
     }
 }
